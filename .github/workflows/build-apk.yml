@@ -16,7 +16,6 @@ jobs:
         with:
           channel: 'stable'
           cache: true
-      - run: unzip -o multi-model-chat-flutter.zip
       - run: flutter create . --platforms=android --project-name multi_model_chat_flutter
       - name: Patch AndroidManifest.xml
         run: |
