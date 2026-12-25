@@ -1,9 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'app_controller.dart';
 import 'screens/home_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // 沉浸式：edge-to-edge，状态栏/导航栏透明，内容延伸到系统栏之下，
+  // 图标明暗由 AnnotatedRegion 随主题切换（见 MaterialApp.builder）。
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+  ));
   runApp(const MultiModelChatApp());
 }
 
@@ -145,6 +154,14 @@ ThemeData buildAppTheme(Brightness brightness) {
         foregroundColor: scheme.onSurfaceVariant,
       ),
     ),
+    drawerTheme: DrawerThemeData(
+      backgroundColor: isDark ? const Color(0xFF14181F) : const Color(0xFFFBFCFE),
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.horizontal(right: Radius.circular(24)),
+      ),
+    ),
     checkboxTheme: CheckboxThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
       side: BorderSide(color: scheme.outline, width: 1.4),
@@ -185,6 +202,28 @@ class _MultiModelChatAppState extends State<MultiModelChatApp> {
           themeMode: controller.themeMode,
           theme: buildAppTheme(Brightness.light),
           darkTheme: buildAppTheme(Brightness.dark),
+          builder: (context, child) {
+            final brightness = controller.themeMode == ThemeMode.system
+                ? MediaQuery.platformBrightnessOf(context)
+                : (controller.themeMode == ThemeMode.dark
+                    ? Brightness.dark
+                    : Brightness.light);
+            final dark = brightness == Brightness.dark;
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemUiOverlayStyle(
+                statusBarColor: Colors.transparent,
+                statusBarIconBrightness:
+                    dark ? Brightness.light : Brightness.dark,
+                statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+                systemNavigationBarColor: Colors.transparent,
+                systemNavigationBarDividerColor: Colors.transparent,
+                systemNavigationBarIconBrightness:
+                    dark ? Brightness.light : Brightness.dark,
+                systemNavigationBarContrastEnforced: false,
+              ),
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
           home: controller.initialized
               ? HomeScreen(controller: controller)
               : const Scaffold(

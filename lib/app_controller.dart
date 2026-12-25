@@ -165,19 +165,33 @@ class AppController extends ChangeNotifier {
       }
 
       if (cfg['members'] is List) {
-        final list = cfg['members'] as List;
-        for (final raw in list) {
-          if (raw is! Map) continue;
-          final map = Map<String, dynamic>.from(raw);
-          final id = map['id'] as String?;
-          final idx = members.indexWhere((m) => m.id == id);
-          if (idx >= 0) {
+        final list = (cfg['members'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+        const staleOpenRouter = {
+          'deepseek/deepseek-chat-v3-0324:free',
+          'qwen/qwen3-235b-a22b:free',
+          'meta-llama/llama-3.3-70b-instruct:free',
+        };
+        if (list.any((m) => m.containsKey('name'))) {
+          // v1.3 全量格式：以保存列表为准（删除的内置成员不复活）
+          members = list
+              .map(MemberConfig.fromJson)
+              .where((m) => m.id.isNotEmpty && m.id != 'host')
+              .toList();
+          for (final m in members) {
+            if (m.providerId == 'openrouter' &&
+                staleOpenRouter.contains(m.model)) {
+              m.model = 'openrouter/free';
+            }
+          }
+        } else {
+          // 旧版增量格式：合并进内置成员
+          for (final map in list) {
+            final idx = members.indexWhere((m) => m.id == map['id']);
+            if (idx < 0) continue;
             members[idx].model = map['model'] as String? ?? members[idx].model;
-            const staleOpenRouter = {
-              'deepseek/deepseek-chat-v3-0324:free',
-              'qwen/qwen3-235b-a22b:free',
-              'meta-llama/llama-3.3-70b-instruct:free',
-            };
             if (members[idx].providerId == 'openrouter' &&
                 staleOpenRouter.contains(members[idx].model)) {
               members[idx].model = 'openrouter/free';
@@ -293,6 +307,11 @@ class AppController extends ChangeNotifier {
     return providers[m.providerId]?.apiKey.trim() ?? '';
   }
 
+  String getMemberBaseUrl(MemberConfig m) {
+    if (m.providerId == 'custom') return m.customBaseUrl.trim();
+    return getEffectiveBaseUrl(m.providerId);
+  }
+
   String getEffectiveBaseUrl(String providerId) {
     final p = providers[providerId];
     if (p == null) return '';
@@ -387,6 +406,80 @@ class AppController extends ChangeNotifier {
     _persistStatus();
     _persistConfig();
     notifyListeners();
+  }
+
+  /// 新增自定义成员，返回新成员 id。
+  String addMember({
+    required String name,
+    required String providerId,
+    required String model,
+    String customBaseUrl = '',
+    String independentKey = '',
+    int colorValue = 0xFF0EA5E9,
+  }) {
+    final trimmed = name.trim();
+    final m = MemberConfig(
+      id: AppHelpers.genId('member'),
+      name: trimmed,
+      shortText: trimmed.isEmpty
+          ? '?'
+          : trimmed.substring(0, trimmed.length >= 2 && RegExp(r'^[A-Za-z]').hasMatch(trimmed) ? 2 : 1),
+      colorValue: colorValue,
+      providerId: providerId,
+      model: model.trim(),
+      independentKey: independentKey.trim(),
+      isBuiltin: false,
+      customBaseUrl: customBaseUrl.trim(),
+    );
+    members.add(m);
+    dispatchSelected[m.id] = true;
+    dispatchRoles[m.id] = kRolePresets[members.length % kRolePresets.length].name;
+    _persistConfig();
+    notifyListeners();
+    return m.id;
+  }
+
+  void updateMember(
+    String id, {
+    String? name,
+    String? providerId,
+    String? model,
+    String? customBaseUrl,
+    String? independentKey,
+    int? colorValue,
+  }) {
+    final m = getEntity(id);
+    if (m == null) return;
+    if (name != null && name.trim().isNotEmpty) {
+      m.name = name.trim();
+      m.shortText = m.name.substring(
+          0, m.name.length >= 2 && RegExp(r'^[A-Za-z]').hasMatch(m.name) ? 2 : 1);
+    }
+    if (!m.isHost && providerId != null) m.providerId = providerId;
+    if (model != null && model.trim().isNotEmpty) m.model = model.trim();
+    if (customBaseUrl != null) m.customBaseUrl = customBaseUrl.trim();
+    if (independentKey != null) m.independentKey = independentKey.trim();
+    if (colorValue != null) m.colorValue = colorValue;
+    statusMap.remove(id);
+    _persistStatus();
+    _persistConfig();
+    notifyListeners();
+  }
+
+  /// 删除成员（主持不可删）。同步清理单聊、派活选择与状态。
+  bool deleteMember(String id) {
+    final m = getEntity(id);
+    if (m == null || m.isHost) return false;
+    members.removeWhere((e) => e.id == id);
+    dmMsgs.remove(id);
+    dispatchSelected.remove(id);
+    dispatchRoles.remove(id);
+    statusMap.remove(id);
+    _persistDm();
+    _persistStatus();
+    _persistConfig();
+    notifyListeners();
+    return true;
   }
 
   void saveProvider(String pid, {String? newKey, String? newBaseUrl}) {
@@ -572,7 +665,7 @@ class AppController extends ChangeNotifier {
       final msg = entry.value;
       try {
         final reply = await ApiService.chatCompletion(
-          baseUrl: getEffectiveBaseUrl(m.providerId),
+          baseUrl: getMemberBaseUrl(m),
           apiKey: getEffectiveKey(m),
           model: m.model,
           providerId: m.providerId,
@@ -622,7 +715,7 @@ class AppController extends ChangeNotifier {
 
         try {
           final sum = await ApiService.chatCompletion(
-            baseUrl: getEffectiveBaseUrl(host.providerId),
+            baseUrl: getMemberBaseUrl(host),
             apiKey: getEffectiveKey(host),
             model: host.model,
             providerId: host.providerId,
@@ -668,7 +761,7 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     try {
       final reply = await ApiService.chatCompletion(
-        baseUrl: getEffectiveBaseUrl(m.providerId),
+        baseUrl: getMemberBaseUrl(m),
         apiKey: getEffectiveKey(m),
         model: m.model,
         providerId: m.providerId,
@@ -734,7 +827,7 @@ class AppController extends ChangeNotifier {
 
     try {
       final reply = await ApiService.chatCompletion(
-        baseUrl: getEffectiveBaseUrl(m.providerId),
+        baseUrl: getMemberBaseUrl(m),
         apiKey: getEffectiveKey(m),
         model: m.model,
         providerId: m.providerId,
@@ -766,7 +859,7 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     try {
       final reply = await ApiService.chatCompletion(
-        baseUrl: getEffectiveBaseUrl(m.providerId),
+        baseUrl: getMemberBaseUrl(m),
         apiKey: getEffectiveKey(m),
         model: m.model,
         providerId: m.providerId,
@@ -841,7 +934,7 @@ class AppController extends ChangeNotifier {
           : '你是 ${m.name}，本次派活任务你负责「${slot.role}」视角。请围绕该视角用简体中文输出结构清晰的观点。';
       try {
         final reply = await ApiService.chatCompletion(
-          baseUrl: getEffectiveBaseUrl(m.providerId),
+          baseUrl: getMemberBaseUrl(m),
           apiKey: getEffectiveKey(m),
           model: m.model,
           providerId: m.providerId,
@@ -881,7 +974,7 @@ class AppController extends ChangeNotifier {
 
     try {
       final sum = await ApiService.chatCompletion(
-        baseUrl: getEffectiveBaseUrl(host.providerId),
+        baseUrl: getMemberBaseUrl(host),
         apiKey: getEffectiveKey(host),
         model: host.model,
         providerId: host.providerId,

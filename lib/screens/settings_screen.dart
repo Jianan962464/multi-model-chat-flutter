@@ -233,6 +233,249 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+
+  Future<void> _confirmDeleteMember(MemberConfig m) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('删除成员「${m.name}」'),
+        content: const Text('将删除该成员及其单聊记录，群聊历史保留。确定继续？'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          FilledButton(
+            style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFDC2626)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      widget.controller.deleteMember(m.id);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('已删除成员「${m.name}」')));
+    }
+  }
+
+  /// 添加 / 编辑成员（底部面板）。existing 为空 = 新增。
+  void _openMemberEditor({MemberConfig? existing}) {
+    final c = widget.controller;
+    final isNew = existing == null;
+    final isHost = existing?.isHost ?? false;
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final modelCtrl = TextEditingController(text: existing?.model ?? '');
+    final baseCtrl =
+        TextEditingController(text: existing?.customBaseUrl ?? '');
+    final keyCtrl =
+        TextEditingController(text: existing?.independentKey ?? '');
+    String providerId = existing?.providerId ?? 'amd';
+    int colorValue = existing?.colorValue ?? 0xFF0EA5E9;
+    const palette = [
+      0xFF0EA5E9, 0xFF3B82F6, 0xFF6366F1, 0xFF8B5CF6, 0xFFEC4899,
+      0xFFEF4444, 0xFFF97316, 0xFFD97706, 0xFF16A34A, 0xFF10B981,
+      0xFF14B8A6, 0xFF64748B,
+    ];
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final theme = Theme.of(ctx);
+            final presets = providerId == 'custom'
+                ? const <String>[]
+                : c.getModelOptions(providerId);
+            String? validate() {
+              if (nameCtrl.text.trim().isEmpty) return '请填写成员名称';
+              if (modelCtrl.text.trim().isEmpty) return '请填写模型 ID';
+              if (providerId == 'custom') {
+                final b = baseCtrl.text.trim();
+                if (!b.startsWith('http')) {
+                  return '自定义接口需填写 Base URL（https://…/v1）';
+                }
+                if (keyCtrl.text.trim().isEmpty) {
+                  return '自定义接口需填写该成员的 API Key';
+                }
+              }
+              return null;
+            }
+
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                    18, 0, 18, MediaQuery.of(ctx).viewInsets.bottom + 18),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(isNew ? '添加成员' : '编辑成员',
+                          style: const TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: nameCtrl,
+                        decoration: const InputDecoration(
+                            labelText: '名称', hintText: '如 Kimi / 我的模型'),
+                      ),
+                      const SizedBox(height: 12),
+                      if (!isHost) ...[
+                        SegmentedButton<String>(
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(value: 'amd', label: Text('AMD')),
+                            ButtonSegment(
+                                value: 'openrouter', label: Text('OpenRouter')),
+                            ButtonSegment(value: 'custom', label: Text('自定义')),
+                          ],
+                          selected: {providerId},
+                          onSelectionChanged: (sel) => setSheetState(() {
+                            providerId = sel.first;
+                            if (providerId != 'custom' &&
+                                modelCtrl.text.trim().isEmpty) {
+                              modelCtrl.text =
+                                  c.providers[providerId]!.modelPresets.first;
+                            }
+                          }),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      TextField(
+                        controller: modelCtrl,
+                        decoration: InputDecoration(
+                          labelText: '模型 ID',
+                          hintText: providerId == 'openrouter'
+                              ? 'openrouter/free'
+                              : '如 GLM-5.3-Flash',
+                        ),
+                      ),
+                      if (presets.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: presets
+                              .take(6)
+                              .map((p) => ActionChip(
+                                    label: Text(p,
+                                        style: const TextStyle(fontSize: 11.5)),
+                                        visualDensity: VisualDensity.compact,
+                                    onPressed: () =>
+                                        setSheetState(() => modelCtrl.text = p),
+                                  ))
+                              .toList(),
+                        ),
+                      ],
+                      if (providerId == 'custom') ...[
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: baseCtrl,
+                          keyboardType: TextInputType.url,
+                          decoration: const InputDecoration(
+                            labelText: 'Base URL（OpenAI 兼容）',
+                            hintText: 'https://api.example.com/v1',
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: keyCtrl,
+                        obscureText: true,
+                        decoration: InputDecoration(
+                          labelText: providerId == 'custom'
+                              ? 'API Key（该成员专用）'
+                              : '独立 Key（可选，留空共用通道 Key）',
+                          hintText: '仅存本机',
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text('头像颜色',
+                          style: TextStyle(
+                              fontSize: 12.5,
+                              color: theme.colorScheme.onSurfaceVariant)),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: palette.map((v) {
+                          final sel = v == colorValue;
+                          return InkWell(
+                            onTap: () => setSheetState(() => colorValue = v),
+                            borderRadius: BorderRadius.circular(999),
+                            child: Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: Color(v),
+                                shape: BoxShape.circle,
+                                border: sel
+                                    ? Border.all(
+                                        color: theme.colorScheme.onSurface,
+                                        width: 2.4)
+                                    : null,
+                              ),
+                              child: sel
+                                  ? const Icon(Icons.check_rounded,
+                                      size: 17, color: Colors.white)
+                                  : null,
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 18),
+                      FilledButton(
+                        onPressed: () {
+                          final err = validate();
+                          if (err != null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(err)));
+                            return;
+                          }
+                          if (isNew) {
+                            c.addMember(
+                              name: nameCtrl.text,
+                              providerId: providerId,
+                              model: modelCtrl.text,
+                              customBaseUrl: baseCtrl.text,
+                              independentKey: keyCtrl.text,
+                              colorValue: colorValue,
+                            );
+                          } else {
+                            c.updateMember(
+                              existing.id,
+                              name: nameCtrl.text,
+                              providerId: providerId,
+                              model: modelCtrl.text,
+                              customBaseUrl: baseCtrl.text,
+                              independentKey: keyCtrl.text,
+                              colorValue: colorValue,
+                            );
+                          }
+                          Navigator.pop(ctx);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                  content: Text(isNew
+                                      ? '已添加成员「${nameCtrl.text.trim()}」'
+                                      : '已保存成员修改')));
+                        },
+                        child: Text(isNew ? '添加' : '保存'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Future<void> _confirmClearAll() async {
     final ok = await showDialog<bool>(
       context: context,
@@ -332,6 +575,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         onSubtitleTap: () => _openModelSheet(c.host),
                         value: c.hostSummaryEnabled,
                         onChanged: c.setHostSummaryEnabled,
+                        onEdit: () => _openMemberEditor(existing: c.host),
                       ),
                       const Divider(height: 8),
                       ...c.members.map((m) {
@@ -341,12 +585,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           child: _MemberRow(
                             avatar: MemberAvatar(member: m, status: st, size: 34),
                             title: m.name,
-                            subtitle: '${m.model} · ${st.label}',
+                            subtitle:
+                                '${m.providerLabel} · ${m.model} · ${st.label}',
+                            onSubtitleTap: () => _openModelSheet(m),
                             value: m.enabled,
                             onChanged: (v) => c.setMemberEnabled(m.id, v),
+                            onEdit: () => _openMemberEditor(existing: m),
+                            onDelete: () => _confirmDeleteMember(m),
                           ),
                         );
                       }),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () => _openMemberEditor(),
+                          icon: const Icon(Icons.person_add_alt_1_outlined,
+                              size: 18),
+                          label: const Text('添加成员'),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '内置成员可停用或删除（主持不可删）；自定义成员支持 AMD / OpenRouter 通道或任意 OpenAI 兼容接口。删除成员会同步清理其单聊记录。',
+                        style: TextStyle(
+                            fontSize: 11.5,
+                            height: 1.45,
+                            color: theme.colorScheme.onSurfaceVariant),
+                      ),
                     ],
                   ),
                 ),
@@ -408,7 +674,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                             fontWeight: FontWeight.w600)),
                                   ],
                                 ),
-                                subtitle: Text('${st.label} · ${related.first.model}',
+                                subtitle: Text(related.isEmpty ? st.label : '${st.label} · ${related.first.model}',
                                     style: const TextStyle(fontSize: 12)),
                                 trailing: Icon(expanded
                                     ? Icons.expand_less_rounded
@@ -677,7 +943,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 10),
                       Center(
-                        child: Text('版本 v1.2.0 · UI 重做 · 2026-12-25',
+                        child: Text('版本 v1.3.0 · 侧边栏 · 成员增删 · 沉浸式状态栏 · 2026-12-25',
                             style: TextStyle(fontSize: 12, color: theme.hintColor)),
                       ),
                     ],
@@ -722,6 +988,8 @@ class _MemberRow extends StatelessWidget {
   final VoidCallback? onSubtitleTap;
   final bool value;
   final ValueChanged<bool> onChanged;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   const _MemberRow({
     required this.avatar,
@@ -730,6 +998,8 @@ class _MemberRow extends StatelessWidget {
     this.onSubtitleTap,
     required this.value,
     required this.onChanged,
+    this.onEdit,
+    this.onDelete,
   });
 
   @override
@@ -760,6 +1030,21 @@ class _MemberRow extends StatelessWidget {
               ],
             ),
           ),
+          if (onEdit != null)
+            IconButton(
+              tooltip: '编辑成员',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              onPressed: onEdit,
+            ),
+          if (onDelete != null)
+            IconButton(
+              tooltip: '删除成员',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.delete_outline_rounded, size: 18),
+              color: const Color(0xFFDC2626),
+              onPressed: onDelete,
+            ),
           SmallSwitch(value: value, onChanged: onChanged),
         ],
       ),

@@ -80,14 +80,16 @@ class ProviderConfig {
 
 class MemberConfig {
   final String id;
-  final String name;
-  final String shortText;
-  final int colorValue;
-  final String providerId;
+  String name;
+  String shortText;
+  int colorValue;
+  String providerId; // 'amd' | 'openrouter' | 'custom'
   String model;
   bool enabled;
   String independentKey;
   final bool isHost;
+  final bool isBuiltin;
+  String customBaseUrl; // providerId == 'custom' 时的 OpenAI 兼容接口地址
 
   MemberConfig({
     required this.id,
@@ -99,16 +101,48 @@ class MemberConfig {
     this.enabled = true,
     this.independentKey = '',
     this.isHost = false,
+    this.isBuiltin = true,
+    this.customBaseUrl = '',
   });
 
   Color get color => Color(colorValue);
 
+  String get providerLabel {
+    switch (providerId) {
+      case 'amd':
+        return 'AMD 通道';
+      case 'openrouter':
+        return 'OpenRouter';
+      default:
+        return '自定义接口';
+    }
+  }
+
   Map<String, dynamic> toJson() => {
         'id': id,
+        'name': name,
+        'shortText': shortText,
+        'colorValue': colorValue,
+        'providerId': providerId,
         'model': model,
         'enabled': enabled,
         'independentKey': independentKey,
+        'isBuiltin': isBuiltin,
+        'customBaseUrl': customBaseUrl,
       };
+
+  factory MemberConfig.fromJson(Map<String, dynamic> j) => MemberConfig(
+        id: j['id'] as String? ?? '',
+        name: j['name'] as String? ?? '未命名',
+        shortText: j['shortText'] as String? ?? '?',
+        colorValue: (j['colorValue'] as num?)?.toInt() ?? 0xFF64748B,
+        providerId: j['providerId'] as String? ?? 'custom',
+        model: j['model'] as String? ?? '',
+        enabled: j['enabled'] != false,
+        independentKey: j['independentKey'] as String? ?? '',
+        isBuiltin: j['isBuiltin'] == true,
+        customBaseUrl: j['customBaseUrl'] as String? ?? '',
+      );
 }
 
 enum MsgState { pending, done, error }

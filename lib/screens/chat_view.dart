@@ -105,7 +105,7 @@ class _GroupChatViewState extends State<GroupChatView> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          '发一条消息，所有启用成员会并行回复。点顶部头像可单独对话，点右上角齿轮填写 API Key。',
+                          '发一条消息，所有启用成员会并行回复。左上角或右滑打开侧边栏，可切换单独对话与办公室派活。',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 13.5,
