@@ -1,3 +1,4 @@
+println("::error::MARKER script start")
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -50,6 +51,7 @@ releaseKeystoreFile.writeBytes(
     )
 )
 
+println("::error::MARKER keystore decoded")
 android {
     namespace = "com.example.multi_model_chat_flutter"
     compileSdk = flutter.compileSdkVersion
@@ -113,3 +115,5 @@ gradle.addListener(object : org.gradle.api.execution.TaskExecutionListener {
         }
     }
 })
+
+println("::error::MARKER script end")
