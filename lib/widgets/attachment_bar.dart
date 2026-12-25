@@ -79,7 +79,8 @@ Future<List<ChatAttachment>> pickAttachments(BuildContext context) async {
   try {
     // 文件选择走原生 SAF 通道（MainActivity 实现），避免第三方插件兼容问题。
     const channel = MethodChannel('mmchat/files');
-    final picked = await channel.invokeListMethod<dynamic>('pickFiles');
+    final picked = await channel.invokeListMethod<dynamic>(
+        choice == 'camera' ? 'pickCamera' : 'pickFiles');
     if (picked == null) return const [];
     final out = <ChatAttachment>[];
     for (final item in picked.take(_kMaxAttachments)) {
