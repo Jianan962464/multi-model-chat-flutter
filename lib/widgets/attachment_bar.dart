@@ -77,36 +77,6 @@ Future<List<ChatAttachment>> pickAttachments(BuildContext context) async {
   }
 
   try {
-    if (false) {
-      final picker = ImagePicker();
-      final files = choice == 'camera'
-          ? [
-              await picker.pickImage(
-                source: ImageSource.camera,
-                maxWidth: 1280,
-                maxHeight: 1280,
-                imageQuality: 80,
-              )
-            ].whereType<XFile>().toList()
-          : await picker.pickMultiImage(
-              maxWidth: 1280,
-              maxHeight: 1280,
-              imageQuality: 80,
-              limit: _kMaxAttachments,
-            );
-      final out = <ChatAttachment>[];
-      for (final f in files.take(_kMaxAttachments)) {
-        final bytes = await f.readAsBytes();
-        out.add(ChatAttachment(
-          name: f.name,
-          mime: f.mimeType ?? _mimeFor(f.name),
-          isImage: true,
-          dataBase64: base64Encode(bytes),
-        ));
-      }
-      return out;
-    }
-
     // 文件选择走原生 SAF 通道（MainActivity 实现），避免第三方插件兼容问题。
     const channel = MethodChannel('mmchat/files');
     final picked = await channel.invokeListMethod<dynamic>('pickFiles');
