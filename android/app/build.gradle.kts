@@ -8,9 +8,7 @@ plugins {
 // 保证每次 CI 构建签名一致、可覆盖安装。仓库公开意味着任何人都能用同一
 // 签名打包——这是个人自用 App 的取舍（不上应用商店、无付费/账号资产）；
 // 若将来分发给他人，应改走 GitHub Secrets 注入私有 keystore。
-val releaseKeystoreFile =
-    layout.buildDirectory.file("mmchat-release.p12").get().asFile
-releaseKeystoreFile.parentFile.mkdirs()
+val releaseKeystoreFile = file("mmchat-release.p12")
 releaseKeystoreFile.writeBytes(
     java.util.Base64.getDecoder().decode(
         "MIIKXAIBAzCCChIGCSqGSIb3DQEHAaCCCgMEggn/MIIJ+zCCBFIGCSqGSIb3DQEHBqCCBEMwggQ/AgEAMIIEOAYJKoZIhvcNAQcB" +
