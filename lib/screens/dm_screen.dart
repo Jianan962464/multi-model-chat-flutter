@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../app_controller.dart';
 import '../models.dart';
 import '../widgets/chat_bubble.dart';
+import '../widgets/ui_bits.dart';
 
 class DmScreen extends StatefulWidget {
   final AppController controller;
@@ -89,9 +90,25 @@ class _DmScreenState extends State<DmScreen> {
                 Expanded(
                   child: list.isEmpty
                       ? Center(
-                          child: Text(
-                            '与 ${member.name} 的独立单聊，记录与群聊分开保存。',
-                            style: TextStyle(color: theme.hintColor),
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                MemberAvatar(member: member, status: status, size: 56),
+                                const SizedBox(height: 14),
+                                Text(member.name,
+                                    style: theme.textTheme.titleMedium),
+                                const SizedBox(height: 6),
+                                Text(
+                                  '与 ${member.name} 的独立单聊，记录与群聊分开保存。',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                      fontSize: 13),
+                                ),
+                              ],
+                            ),
                           ),
                         )
                       : ListView.builder(
@@ -109,9 +126,7 @@ class _DmScreenState extends State<DmScreen> {
                           },
                         ),
                 ),
-                Container(
-                  color: theme.colorScheme.surface,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                ComposerShell(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
@@ -122,28 +137,19 @@ class _DmScreenState extends State<DmScreen> {
                           maxLines: 4,
                           textInputAction: TextInputAction.send,
                           onSubmitted: (_) => _send(),
-                          decoration: InputDecoration(
+                          decoration: const InputDecoration(
                             hintText: '发消息单独对话…',
                             isDense: true,
-                            filled: true,
-                            fillColor: theme.scaffoldBackgroundColor,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide.none,
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 11),
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 11),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        height: 44,
-                        child: FilledButton(
-                          onPressed: _send,
-                          child: const Text('发送'),
-                        ),
-                      ),
+                      const SizedBox(width: 6),
+                      SendButton(onPressed: _send),
                     ],
                   ),
                 ),

@@ -4,6 +4,7 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import '../app_controller.dart';
 import '../models.dart';
 import '../widgets/chat_bubble.dart';
+import '../widgets/ui_bits.dart';
 
 class OfficeScreen extends StatefulWidget {
   final AppController controller;
@@ -145,8 +146,9 @@ class _OfficeScreenState extends State<OfficeScreen> {
     if (selected.isEmpty) missing.add('至少 1 位执行成员');
 
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 28),
       children: [
+        const SectionLabel('办公室总览'),
         // Overview stations
         Card(
           child: Padding(
@@ -154,9 +156,6 @@ class _OfficeScreenState extends State<OfficeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('办公室总览',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 10),
                 GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -176,8 +175,8 @@ class _OfficeScreenState extends State<OfficeScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: theme.scaffoldBackgroundColor,
-                          borderRadius: BorderRadius.circular(12),
+                          color: theme.colorScheme.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(16),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -232,7 +231,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SectionLabel('派活'),
 
         // Dispatch Panel
         Card(
@@ -241,9 +240,6 @@ class _OfficeScreenState extends State<OfficeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('派活面板',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 10),
                 TextField(
                   controller: _titleCtrl,
                   onChanged: (v) => c.updateDispatchDraft(title: v),
@@ -279,8 +275,8 @@ class _OfficeScreenState extends State<OfficeScreen> {
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: theme.scaffoldBackgroundColor,
-                        borderRadius: BorderRadius.circular(10),
+                        color: theme.colorScheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(14),
                       ),
                       child: Row(
                         children: [
@@ -331,7 +327,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SectionLabel('任务记录'),
 
         // Task Archive
         Card(
@@ -343,8 +339,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('任务记录',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                    const SizedBox.shrink(),
                     Text('${c.tasks.length} 条',
                         style: TextStyle(fontSize: 12, color: theme.hintColor)),
                   ],
@@ -363,10 +358,12 @@ class _OfficeScreenState extends State<OfficeScreen> {
                     final expanded = _expandedTaskIds.contains(task.id);
                     final done =
                         task.results.where((r) => r.state == MsgState.done).length;
-                    return Card(
+                    return Container(
                       margin: const EdgeInsets.only(bottom: 8),
-                      elevation: 0,
-                      color: theme.scaffoldBackgroundColor,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
                       child: Column(
                         children: [
                           ListTile(

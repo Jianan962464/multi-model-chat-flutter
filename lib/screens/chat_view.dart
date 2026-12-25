@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../app_controller.dart';
 import '../widgets/chat_bubble.dart';
+import '../widgets/ui_bits.dart';
 
 class GroupChatView extends StatefulWidget {
   final AppController controller;
@@ -86,6 +87,17 @@ class _GroupChatViewState extends State<GroupChatView> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primaryContainer,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(Icons.forum_outlined,
+                              size: 30, color: theme.colorScheme.onPrimaryContainer),
+                        ),
+                        const SizedBox(height: 16),
                         Text(
                           '多模型群聊已就绪',
                           style: theme.textTheme.titleMedium
@@ -131,13 +143,11 @@ class _GroupChatViewState extends State<GroupChatView> {
                   },
                 ),
         ),
-        Container(
-          color: theme.colorScheme.surface,
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+        ComposerShell(
           child: Column(
             children: [
               SizedBox(
-                height: 36,
+                height: 34,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: mentionList.length,
@@ -145,6 +155,11 @@ class _GroupChatViewState extends State<GroupChatView> {
                   itemBuilder: (context, i) {
                     final m = mentionList[i];
                     return ActionChip(
+                      avatar: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(color: m.color, shape: BoxShape.circle),
+                      ),
                       label: Text('@${m.name}', style: const TextStyle(fontSize: 12)),
                       visualDensity: VisualDensity.compact,
                       onPressed: () => _insertMention(m.name),
@@ -163,28 +178,19 @@ class _GroupChatViewState extends State<GroupChatView> {
                       maxLines: 4,
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _send(),
-                      decoration: InputDecoration(
+                      decoration: const InputDecoration(
                         hintText: '发消息给全体成员，或点上方 @ 单叫一位…',
                         isDense: true,
-                        filled: true,
-                        fillColor: theme.scaffoldBackgroundColor,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 11),
+                        filled: false,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 11),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    height: 44,
-                    child: FilledButton(
-                      onPressed: _send,
-                      child: const Text('发送'),
-                    ),
-                  ),
+                  const SizedBox(width: 6),
+                  SendButton(onPressed: _send),
                 ],
               ),
             ],

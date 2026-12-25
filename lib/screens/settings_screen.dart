@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app_controller.dart';
 import '../models.dart';
 import '../widgets/chat_bubble.dart';
+import '../widgets/ui_bits.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppController controller;
@@ -268,7 +269,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         animation: c,
         builder: (context, _) {
           return ListView(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 28),
             children: [
               // Top record actions
               Row(
@@ -291,7 +292,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SectionLabel('外观'),
 
               // Theme
               Card(
@@ -300,14 +301,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('外观主题',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 10),
                       SegmentedButton<ThemeMode>(
+                        showSelectedIcon: false,
                         segments: const [
-                          ButtonSegment(value: ThemeMode.system, label: Text('跟随系统')),
-                          ButtonSegment(value: ThemeMode.light, label: Text('浅色')),
-                          ButtonSegment(value: ThemeMode.dark, label: Text('深色')),
+                          ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto_outlined, size: 17), label: Text('跟随系统')),
+                          ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode_outlined, size: 17), label: Text('浅色')),
+                          ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode_outlined, size: 17), label: Text('深色')),
                         ],
                         selected: {c.themeMode},
                         onSelectionChanged: (s) => c.setThemeMode(s.first),
@@ -316,7 +315,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SectionLabel('成员管理'),
 
               // Section 1: Members Management
               Card(
@@ -325,20 +324,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('成员管理',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 6),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        secondary: MemberAvatar(
-                            member: c.host, status: c.getEntityStatus('host'), size: 32),
-                        title: Text('主持汇总（${c.host.name}）',
-                            style: const TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: InkWell(
-                          onTap: () => _openModelSheet(c.host),
-                          child: Text('群发后自动总结 · ${c.host.model}',
-                              style: const TextStyle(fontSize: 12)),
-                        ),
+                      _MemberRow(
+                        avatar: MemberAvatar(
+                            member: c.host, status: c.getEntityStatus('host'), size: 34),
+                        title: '主持汇总（${c.host.name}）',
+                        subtitle: '群发后自动总结 · ${c.host.model}',
+                        onSubtitleTap: () => _openModelSheet(c.host),
                         value: c.hostSummaryEnabled,
                         onChanged: c.setHostSummaryEnabled,
                       ),
@@ -347,13 +338,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         final st = c.getEntityStatus(m.id);
                         return Opacity(
                           opacity: m.enabled ? 1.0 : 0.45,
-                          child: SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            secondary: MemberAvatar(member: m, status: st, size: 32),
-                            title: Text(m.name,
-                                style: const TextStyle(fontWeight: FontWeight.w600)),
-                            subtitle: Text('${m.model} · ${st.label}',
-                                style: const TextStyle(fontSize: 12)),
+                          child: _MemberRow(
+                            avatar: MemberAvatar(member: m, status: st, size: 34),
+                            title: m.name,
+                            subtitle: '${m.model} · ${st.label}',
                             value: m.enabled,
                             onChanged: (v) => c.setMemberEnabled(m.id, v),
                           ),
@@ -363,7 +351,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SectionLabel('Key 与模型'),
 
               // Section 2: Keys & Models
               Card(
@@ -372,9 +360,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Key 与模型',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 10),
                       ...c.providers.values.map((p) {
                         final expanded = _expandedProviders.contains(p.id);
                         final st = c.getProviderStatus(p.id);
@@ -389,10 +374,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ...c.members.where((m) => m.providerId == p.id),
                         ];
 
-                        return Card(
-                          elevation: 0,
+                        return Container(
                           margin: const EdgeInsets.only(bottom: 10),
-                          color: theme.scaffoldBackgroundColor,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
                           child: Column(
                             children: [
                               ListTile(
@@ -662,7 +649,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SectionLabel('说明'),
 
               // Section 3: Info
               Card(
@@ -671,9 +658,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('说明',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 8),
                       const Wrap(
                         spacing: 14,
                         runSpacing: 6,
@@ -693,7 +677,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 10),
                       Center(
-                        child: Text('版本 v1.1.2 · 2026-12-25',
+                        child: Text('版本 v1.2.0 · UI 重做 · 2026-12-25',
                             style: TextStyle(fontSize: 12, color: theme.hintColor)),
                       ),
                     ],
@@ -726,6 +710,59 @@ class _LegendDot extends StatelessWidget {
         const SizedBox(width: 5),
         Text(text, style: const TextStyle(fontSize: 12.5)),
       ],
+    );
+  }
+}
+
+
+class _MemberRow extends StatelessWidget {
+  final Widget avatar;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onSubtitleTap;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _MemberRow({
+    required this.avatar,
+    required this.title,
+    required this.subtitle,
+    this.onSubtitleTap,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          avatar,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500)),
+                const SizedBox(height: 1),
+                InkWell(
+                  onTap: onSubtitleTap,
+                  child: Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SmallSwitch(value: value, onChanged: onChanged),
+        ],
+      ),
     );
   }
 }

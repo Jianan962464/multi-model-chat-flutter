@@ -7,6 +7,151 @@ void main() {
   runApp(const MultiModelChatApp());
 }
 
+/// Design system — Material 3 (Google) tonal surfaces + Muse-style restraint.
+/// One seed colour, tonal layering instead of borders/shadows, unified radii.
+ThemeData buildAppTheme(Brightness brightness) {
+  final scheme = ColorScheme.fromSeed(
+    seedColor: const Color(0xFF0B57D0), // Google blue
+    brightness: brightness,
+  );
+  final isDark = brightness == Brightness.dark;
+  final base = ThemeData(useMaterial3: true, colorScheme: scheme);
+  final outline = scheme.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.7);
+
+  return base.copyWith(
+    scaffoldBackgroundColor: isDark ? const Color(0xFF101318) : const Color(0xFFF6F8FC),
+    textTheme: base.textTheme.copyWith(
+      titleLarge: base.textTheme.titleLarge?.copyWith(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.2),
+      titleMedium: base.textTheme.titleMedium?.copyWith(fontSize: 15.5, fontWeight: FontWeight.w600),
+      titleSmall: base.textTheme.titleSmall?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w600),
+      bodyMedium: base.textTheme.bodyMedium?.copyWith(fontSize: 14.5, height: 1.5),
+      bodySmall: base.textTheme.bodySmall?.copyWith(fontSize: 12.5, color: scheme.onSurfaceVariant),
+      labelMedium: base.textTheme.labelMedium?.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600),
+    ),
+    appBarTheme: AppBarTheme(
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+      titleTextStyle: TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: scheme.onSurface, letterSpacing: -0.2),
+      iconTheme: IconThemeData(color: scheme.onSurfaceVariant, size: 22),
+    ),
+    cardTheme: CardThemeData(
+      elevation: 0,
+      color: isDark ? const Color(0xFF171B22) : Colors.white,
+      surfaceTintColor: Colors.transparent,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: outline, width: 0.7),
+      ),
+    ),
+    dividerTheme: DividerThemeData(color: outline, thickness: 0.7, space: 1),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: scheme.surfaceContainerLow,
+      hintStyle: TextStyle(color: scheme.onSurfaceVariant.withValues(alpha: 0.75), fontSize: 14),
+      labelStyle: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13.5),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.primary, width: 1.4),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(48, 46),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        elevation: 0,
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(48, 44),
+        foregroundColor: scheme.onSurfaceVariant,
+        side: BorderSide(color: outline),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(44, 40),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+      ),
+    ),
+    chipTheme: base.chipTheme.copyWith(
+      backgroundColor: scheme.surfaceContainerLow,
+      side: BorderSide.none,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+      labelStyle: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(
+        backgroundColor: scheme.surfaceContainerLow,
+        selectedBackgroundColor: scheme.secondaryContainer,
+        selectedForegroundColor: scheme.onSecondaryContainer,
+        foregroundColor: scheme.onSurfaceVariant,
+        side: BorderSide.none,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+        minimumSize: const Size(48, 42),
+      ),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((s) =>
+          s.contains(WidgetState.selected) ? scheme.onPrimary : scheme.outline),
+      trackColor: WidgetStateProperty.resolveWith((s) =>
+          s.contains(WidgetState.selected) ? scheme.primary : scheme.surfaceContainerHighest),
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+    ),
+    listTileTheme: ListTileThemeData(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+      minTileHeight: 52,
+      titleTextStyle: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, color: scheme.onSurface),
+      subtitleTextStyle: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: isDark ? const Color(0xFF171B22) : Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      dragHandleColor: scheme.outlineVariant,
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: isDark ? const Color(0xFF1B2029) : Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      titleTextStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: scheme.onSurface),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: scheme.inverseSurface,
+      contentTextStyle: TextStyle(color: scheme.onInverseSurface, fontSize: 13.5),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        minimumSize: const Size(44, 44),
+        foregroundColor: scheme.onSurfaceVariant,
+      ),
+    ),
+    checkboxTheme: CheckboxThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+      side: BorderSide(color: scheme.outline, width: 1.4),
+    ),
+  );
+}
+
 class MultiModelChatApp extends StatefulWidget {
   const MultiModelChatApp({super.key});
 
@@ -38,22 +183,8 @@ class _MultiModelChatAppState extends State<MultiModelChatApp> {
           title: '多模型群聊 · 奈雪议事厅',
           debugShowCheckedModeBanner: false,
           themeMode: controller.themeMode,
-          theme: ThemeData(
-            useMaterial3: true,
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF2563EB),
-              brightness: Brightness.light,
-            ),
-            scaffoldBackgroundColor: const Color(0xFFF4F5F7),
-          ),
-          darkTheme: ThemeData(
-            useMaterial3: true,
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF3B82F6),
-              brightness: Brightness.dark,
-            ),
-            scaffoldBackgroundColor: const Color(0xFF0F1218),
-          ),
+          theme: buildAppTheme(Brightness.light),
+          darkTheme: buildAppTheme(Brightness.dark),
           home: controller.initialized
               ? HomeScreen(controller: controller)
               : const Scaffold(

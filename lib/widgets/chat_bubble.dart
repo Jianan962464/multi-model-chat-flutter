@@ -18,7 +18,8 @@ class MemberAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = Theme.of(context).colorScheme.surface;
+    final bg = Theme.of(context).scaffoldBackgroundColor;
+    final c = member.color;
     return SizedBox(
       width: size,
       height: size,
@@ -29,16 +30,24 @@ class MemberAvatar extends StatelessWidget {
             width: size,
             height: size,
             decoration: BoxDecoration(
-              color: member.color,
               shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.lerp(c, Colors.white, 0.18)!,
+                  Color.lerp(c, Colors.black, 0.14)!,
+                ],
+              ),
             ),
             alignment: Alignment.center,
             child: Text(
               member.shortText,
               style: TextStyle(
                 color: Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: size * 0.36,
+                fontWeight: FontWeight.w600,
+                fontSize: size * 0.34,
+                letterSpacing: 0.2,
               ),
             ),
           ),
@@ -77,38 +86,44 @@ class ChatBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final isUser = message.role == 'user';
     final isHost = message.senderId == 'host';
     final isErr = message.state == MsgState.error;
 
-    Color bubbleBg = theme.colorScheme.surface;
-    Color borderCol = theme.dividerColor.withValues(alpha: 0.35);
+    Color bubbleBg;
+    Color? accent;
     if (isUser) {
-      bubbleBg = const Color(0xFF2563EB);
-      borderCol = Colors.transparent;
-    } else if (isHost) {
-      bubbleBg = isDark ? const Color(0xFF252014) : const Color(0xFFFFF8E8);
-      borderCol = isDark ? const Color(0xFF6B521F) : const Color(0xFFF5D487);
+      bubbleBg = scheme.primary;
     } else if (isErr) {
-      bubbleBg = isDark ? const Color(0xFF2C1719) : const Color(0xFFFEF2F2);
-      borderCol = const Color(0xFFDC2626);
+      bubbleBg = scheme.errorContainer.withValues(alpha: isDark ? 0.55 : 0.7);
+    } else if (isHost) {
+      bubbleBg = isDark ? const Color(0xFF2A2113) : const Color(0xFFFFF4DE);
+      accent = const Color(0xFFD97706);
+    } else {
+      bubbleBg = isDark ? const Color(0xFF1B2029) : Colors.white;
+      accent = sender?.color;
     }
 
     final contentWidget = () {
       if (message.state == MsgState.pending) {
-        return const Padding(
-          padding: EdgeInsets.symmetric(vertical: 2),
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               SizedBox(
                 width: 14,
                 height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
-              SizedBox(width: 8),
-              Text('正在输入…', style: TextStyle(fontSize: 13.5)),
+              const SizedBox(width: 8),
+              Text('正在输入…',
+                  style: TextStyle(fontSize: 13.5, color: scheme.onSurfaceVariant)),
             ],
           ),
         );
@@ -116,13 +131,13 @@ class ChatBubble extends StatelessWidget {
       if (message.state == MsgState.error) {
         return Text(
           message.error.isNotEmpty ? message.error : '调用失败',
-          style: const TextStyle(color: Color(0xFFDC2626), fontSize: 13.5),
+          style: TextStyle(color: scheme.onErrorContainer, fontSize: 13.5, height: 1.5),
         );
       }
       if (isUser) {
         return SelectableText(
           message.content,
-          style: const TextStyle(color: Colors.white, fontSize: 14.5, height: 1.5),
+          style: TextStyle(color: scheme.onPrimary, fontSize: 14.5, height: 1.5),
         );
       }
       return MarkdownBody(
@@ -137,13 +152,27 @@ class ChatBubble extends StatelessWidget {
         },
         styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
           p: theme.textTheme.bodyMedium?.copyWith(fontSize: 14.5, height: 1.55),
+          a: TextStyle(color: scheme.primary),
+          code: TextStyle(
+            fontFamily: 'monospace',
+            fontSize: 13,
+            backgroundColor: scheme.surfaceContainerLow,
+          ),
+          codeblockDecoration: BoxDecoration(
+            color: scheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          blockquoteDecoration: BoxDecoration(
+            border: Border(left: BorderSide(color: scheme.outlineVariant, width: 3)),
+          ),
         ),
       );
     }();
 
+    const rBig = Radius.circular(20);
+    const rSmall = Radius.circular(6);
     final col = Column(
-      crossAxisAlignment:
-          isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      crossAxisAlignment: isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisSize: MainAxisSize.min,
@@ -154,7 +183,7 @@ class ChatBubble extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: theme.textTheme.bodySmall?.color,
+                  color: accent ?? scheme.onSurfaceVariant,
                 ),
               ),
               if (isHost) ...[
@@ -162,13 +191,13 @@ class ChatBubble extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFD97706),
+                    color: const Color(0xFFD97706).withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: const Text(
                     '主持',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: Color(0xFFB45309),
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
                     ),
@@ -179,56 +208,60 @@ class ChatBubble extends StatelessWidget {
             ],
             Text(
               AppHelpers.formatTime(message.ts),
-              style: TextStyle(
-                fontSize: 11,
-                color: theme.hintColor,
-              ),
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant.withValues(alpha: 0.8)),
             ),
           ],
         ),
         const SizedBox(height: 4),
         Container(
           constraints: BoxConstraints(
-            maxWidth: MediaQuery.of(context).size.width * 0.78,
+            maxWidth: MediaQuery.of(context).size.width * 0.80,
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: bubbleBg,
             borderRadius: BorderRadius.only(
-              topLeft: Radius.circular(isUser ? 14 : 4),
-              topRight: Radius.circular(isUser ? 4 : 14),
-              bottomLeft: const Radius.circular(14),
-              bottomRight: const Radius.circular(14),
+              topLeft: isUser ? rBig : rSmall,
+              topRight: isUser ? rSmall : rBig,
+              bottomLeft: rBig,
+              bottomRight: rBig,
             ),
-            border: Border.all(color: borderCol),
+            border: (!isUser && !isErr)
+                ? Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: isDark ? 0.35 : 0.55),
+                    width: 0.7,
+                  )
+                : null,
           ),
           child: contentWidget,
         ),
         if (message.state == MsgState.done)
-          TextButton.icon(
-            style: TextButton.styleFrom(
-              minimumSize: const Size(44, 34),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              visualDensity: VisualDensity.compact,
-            ),
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: message.content));
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('已复制原文'),
-                  duration: Duration(seconds: 1),
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(999),
+              onTap: () {
+                Clipboard.setData(ClipboardData(text: message.content));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('已复制原文'), duration: Duration(seconds: 1)),
+                );
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.copy_rounded, size: 13, color: scheme.onSurfaceVariant),
+                    const SizedBox(width: 4),
+                    Text('复制', style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)),
+                  ],
                 ),
-              );
-            },
-            icon: const Icon(Icons.copy_rounded, size: 14),
-            label: const Text('复制', style: TextStyle(fontSize: 12)),
+              ),
+            ),
           ),
         if (isErr && onRetry != null)
           TextButton.icon(
-            style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFFDC2626),
-              minimumSize: const Size(44, 36),
-            ),
+            style: TextButton.styleFrom(foregroundColor: scheme.error),
             onPressed: onRetry,
             icon: const Icon(Icons.refresh_rounded, size: 16),
             label: const Text('重试', style: TextStyle(fontSize: 12.5)),
@@ -237,15 +270,14 @@ class ChatBubble extends StatelessWidget {
     );
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+      padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 14),
       child: Row(
-        mainAxisAlignment:
-            isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (!isUser && sender != null) ...[
             Padding(
-              padding: const EdgeInsets.only(top: 18, right: 8),
+              padding: const EdgeInsets.only(top: 20, right: 8),
               child: MemberAvatar(member: sender!, size: 28),
             ),
           ],
