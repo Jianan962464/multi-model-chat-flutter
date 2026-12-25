@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../models.dart';
 
@@ -78,7 +77,7 @@ Future<List<ChatAttachment>> pickAttachments(BuildContext context) async {
   }
 
   try {
-    if (choice == 'camera' || choice == 'gallery') {
+    if (false) {
       final picker = ImagePicker();
       final files = choice == 'camera'
           ? [
