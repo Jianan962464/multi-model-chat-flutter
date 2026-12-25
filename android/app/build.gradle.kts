@@ -9,11 +9,8 @@ plugins {
 // 签名打包——这是个人自用 App 的取舍（不上应用商店、无付费/账号资产）；
 // 若将来分发给他人，应改走 GitHub Secrets 注入私有 keystore。
 val releaseKeystoreFile = file("mmchat-release.p12")
-val decodeReleaseKeystore by tasks.registering {
-    outputs.file(releaseKeystoreFile)
-    doLast {
-        releaseKeystoreFile.writeBytes(
-            java.util.Base64.getDecoder().decode(
+releaseKeystoreFile.writeBytes(
+    java.util.Base64.getDecoder().decode(
         "MIIKRAIBAzCCCe4GCSqGSIb3DQEHAaCCCd8EggnbMIIJ1zCCBa4GCSqGSIb3DQEHAaCCBZ8EggWbMIIFlzCCBZMGCyqGSIb3DQEM" +
             "CgECoIIFQDCCBTwwZgYJKoZIhvcNAQUNMFkwOAYJKoZIhvcNAQUMMCsEFH7YqLTXJM6qHFauthoNZP3pjngSAgInEAIBIDAMBggq" +
             "hkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQSYjd7tzL5PXF5oq3n41ebQSCBNAqsmRjB+vfhkg6yqiB7rn/2fiiOk+73u2v0oYrJafC" +
@@ -50,13 +47,8 @@ val decodeReleaseKeystore by tasks.registering {
             "m16aYo5wveED5ru/AZIs4kW9Nex2Yx0v4hCDRclhxinxjldlPnhj2miBNa6Sn8rj42RSiLo8csvYKMTVKhYc060J7LC9hFjNz+Ti" +
             "YLR+ME0wMTANBglghkgBZQMEAgEFAAQg5ZHNwFe0p+gmogMDWvIk1An1zInZAi10Jco833CeQ7YEFJh32C9SEOyX7GMOKyK0Pk7M" +
             "QUqTAgInEA=="
-            )
-        )
-    }
-}
-tasks.matching { it.name.contains("Release") && it.name != "decodeReleaseKeystore" }.configureEach {
-    dependsOn(decodeReleaseKeystore)
-}
+    )
+)
 
 android {
     namespace = "com.example.multi_model_chat_flutter"
