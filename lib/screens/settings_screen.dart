@@ -943,7 +943,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 10),
                       Center(
-                        child: Text('版本 v1.4.0 · 固定签名可覆盖安装 · 附件多模态 · 新图标 · 2026-12-25',
+                        child: Text('版本 v1.4.1 · 高级版图标 · 固定签名可覆盖安装 · 2026-12-26',
                             style: TextStyle(fontSize: 12, color: theme.hintColor)),
                       ),
                     ],

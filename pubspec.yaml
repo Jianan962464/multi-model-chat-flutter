@@ -1,7 +1,7 @@
 name: multi_model_chat_flutter
 description: 轻量化多模型群聊 Flutter App（奈雪议事厅）——支持群聊并行回复、@单叫、单聊、办公室派活与本地 Key 管理。
 publish_to: 'none'
-version: 1.4.0+5
+version: 1.4.1+6
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
