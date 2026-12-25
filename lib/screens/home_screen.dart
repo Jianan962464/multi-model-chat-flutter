@@ -110,7 +110,18 @@ class _HomeScreenState extends State<HomeScreen> {
       body: SafeArea(
         top: false,
         child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 160),
+          duration: const Duration(milliseconds: 240),
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          transitionBuilder: (child, anim) => FadeTransition(
+            opacity: anim,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                      begin: const Offset(0.015, 0), end: Offset.zero)
+                  .animate(anim),
+              child: child,
+            ),
+          ),
           child: KeyedSubtree(
             key: ValueKey(_selection),
             child: switch (_selection) {
@@ -274,7 +285,7 @@ class _NavItem extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Material(
-        color: selected ? scheme.secondaryContainer : Colors.transparent,
+        color: selected ? scheme.surfaceContainerHighest.withValues(alpha: 0.55) : Colors.transparent,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           onTap: onTap,
@@ -290,7 +301,7 @@ class _NavItem extends StatelessWidget {
                       Icon(icon,
                           size: 21,
                           color: selected
-                              ? scheme.onSecondaryContainer
+                              ? scheme.onSurface
                               : scheme.onSurfaceVariant),
                 ),
                 const SizedBox(width: 12),
@@ -306,9 +317,7 @@ class _NavItem extends StatelessWidget {
                           fontSize: 14.5,
                           fontWeight:
                               selected ? FontWeight.w600 : FontWeight.w500,
-                          color: selected
-                              ? scheme.onSecondaryContainer
-                              : scheme.onSurface,
+                          color: scheme.onSurface,
                         ),
                       ),
                       if (subtitle != null) ...[
@@ -319,10 +328,7 @@ class _NavItem extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 11.5,
-                            color: selected
-                                ? scheme.onSecondaryContainer
-                                    .withValues(alpha: 0.75)
-                                : scheme.onSurfaceVariant,
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
                       ],

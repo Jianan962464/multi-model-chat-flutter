@@ -24,7 +24,7 @@ void main() {
 /// One seed colour, tonal layering instead of borders/shadows, unified radii.
 ThemeData buildAppTheme(Brightness brightness) {
   final scheme = ColorScheme.fromSeed(
-    seedColor: const Color(0xFF0B57D0), // Google blue
+    seedColor: const Color(0xFF5B5BD6), // restrained indigo, neutral-first palette
     brightness: brightness,
   );
   final isDark = brightness == Brightness.dark;
@@ -32,12 +32,12 @@ ThemeData buildAppTheme(Brightness brightness) {
   final outline = scheme.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.7);
 
   return base.copyWith(
-    scaffoldBackgroundColor: isDark ? const Color(0xFF101318) : const Color(0xFFF6F8FC),
+    scaffoldBackgroundColor: isDark ? const Color(0xFF131314) : const Color(0xFFFAFAF8),
     textTheme: base.textTheme.copyWith(
       titleLarge: base.textTheme.titleLarge?.copyWith(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.2),
       titleMedium: base.textTheme.titleMedium?.copyWith(fontSize: 15.5, fontWeight: FontWeight.w600),
       titleSmall: base.textTheme.titleSmall?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w600),
-      bodyMedium: base.textTheme.bodyMedium?.copyWith(fontSize: 14.5, height: 1.5),
+      bodyMedium: base.textTheme.bodyMedium?.copyWith(fontSize: 15, height: 1.6, letterSpacing: 0.1),
       bodySmall: base.textTheme.bodySmall?.copyWith(fontSize: 12.5, color: scheme.onSurfaceVariant),
       labelMedium: base.textTheme.labelMedium?.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600),
     ),
@@ -64,11 +64,11 @@ ThemeData buildAppTheme(Brightness brightness) {
     ),
     cardTheme: CardThemeData(
       elevation: 0,
-      color: isDark ? const Color(0xFF171B22) : Colors.white,
+      color: isDark ? const Color(0xFF1E1F20) : Colors.white,
       surfaceTintColor: Colors.transparent,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         side: BorderSide(color: outline, width: 0.7),
       ),
     ),
@@ -144,7 +144,7 @@ ThemeData buildAppTheme(Brightness brightness) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: isDark ? const Color(0xFF171B22) : Colors.white,
+      backgroundColor: isDark ? const Color(0xFF1E1F20) : Colors.white,
       surfaceTintColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -152,7 +152,7 @@ ThemeData buildAppTheme(Brightness brightness) {
       dragHandleColor: scheme.outlineVariant,
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: isDark ? const Color(0xFF1B2029) : Colors.white,
+      backgroundColor: isDark ? const Color(0xFF242526) : Colors.white,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
       titleTextStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: scheme.onSurface),
@@ -171,7 +171,7 @@ ThemeData buildAppTheme(Brightness brightness) {
       ),
     ),
     drawerTheme: DrawerThemeData(
-      backgroundColor: isDark ? const Color(0xFF14181F) : const Color(0xFFFBFCFE),
+      backgroundColor: isDark ? const Color(0xFF1B1C1D) : const Color(0xFFF3F3F0),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       shape: const RoundedRectangleBorder(

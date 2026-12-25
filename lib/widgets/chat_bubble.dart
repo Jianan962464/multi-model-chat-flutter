@@ -97,14 +97,14 @@ class ChatBubble extends StatelessWidget {
     Color bubbleBg;
     Color? accent;
     if (isUser) {
-      bubbleBg = scheme.primary;
+      bubbleBg = isDark ? const Color(0xFF2F2F2F) : const Color(0xFFF0F0EC);
     } else if (isErr) {
       bubbleBg = scheme.errorContainer.withValues(alpha: isDark ? 0.55 : 0.7);
     } else if (isHost) {
-      bubbleBg = isDark ? const Color(0xFF2A2113) : const Color(0xFFFFF4DE);
+      bubbleBg = Colors.transparent;
       accent = const Color(0xFFD97706);
     } else {
-      bubbleBg = isDark ? const Color(0xFF1B2029) : Colors.white;
+      bubbleBg = Colors.transparent;
       accent = sender?.color;
     }
 
@@ -150,10 +150,7 @@ class ChatBubble extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   decoration: BoxDecoration(
-                    color: (isUser
-                            ? scheme.onPrimary
-                            : scheme.surfaceContainerLow)
-                        .withValues(alpha: isUser ? 0.18 : 1),
+                    color: scheme.surfaceContainerLow,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
@@ -161,16 +158,14 @@ class ChatBubble extends StatelessWidget {
                     children: [
                       Icon(Icons.description_outlined,
                           size: 18,
-                          color: isUser
-                              ? scheme.onPrimary
-                              : scheme.onSurfaceVariant),
+                          color: scheme.onSurfaceVariant),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
                           a.name,
                           style: TextStyle(
                             fontSize: 12.5,
-                            color: isUser ? scheme.onPrimary : null,
+                            color: null,
                           ),
                         ),
                       ),
@@ -220,7 +215,7 @@ class ChatBubble extends StatelessWidget {
               SelectableText(
                 message.content,
                 style:
-                    TextStyle(color: scheme.onPrimary, fontSize: 14.5, height: 1.5),
+                    TextStyle(color: scheme.onSurface, fontSize: 15, height: 1.55),
               ),
           ],
         );
@@ -254,8 +249,6 @@ class ChatBubble extends StatelessWidget {
       );
     }();
 
-    const rBig = Radius.circular(20);
-    const rSmall = Radius.circular(6);
     final col = Column(
       crossAxisAlignment: isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       children: [
@@ -300,23 +293,16 @@ class ChatBubble extends StatelessWidget {
         const SizedBox(height: 4),
         Container(
           constraints: BoxConstraints(
-            maxWidth: MediaQuery.of(context).size.width * 0.80,
+            maxWidth: MediaQuery.of(context).size.width * (isUser ? 0.78 : 0.88),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: isUser
+              ? const EdgeInsets.symmetric(horizontal: 16, vertical: 10)
+              : (isErr
+                  ? const EdgeInsets.symmetric(horizontal: 14, vertical: 10)
+                  : EdgeInsets.zero),
           decoration: BoxDecoration(
             color: bubbleBg,
-            borderRadius: BorderRadius.only(
-              topLeft: isUser ? rBig : rSmall,
-              topRight: isUser ? rSmall : rBig,
-              bottomLeft: rBig,
-              bottomRight: rBig,
-            ),
-            border: (!isUser && !isErr)
-                ? Border.all(
-                    color: scheme.outlineVariant.withValues(alpha: isDark ? 0.35 : 0.55),
-                    width: 0.7,
-                  )
-                : null,
+            borderRadius: BorderRadius.circular(isUser ? 22 : 16),
           ),
           child: contentWidget,
         ),
@@ -354,8 +340,16 @@ class ChatBubble extends StatelessWidget {
       ],
     );
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 14),
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOut,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(offset: Offset(0, 6 * (1 - t)), child: child),
+      ),
+      child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 16),
       child: Row(
         mainAxisAlignment: isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -368,6 +362,7 @@ class ChatBubble extends StatelessWidget {
           ],
           Flexible(child: col),
         ],
+      ),
       ),
     );
   }

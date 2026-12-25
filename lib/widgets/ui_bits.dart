@@ -57,8 +57,8 @@ class ComposerShell extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
       padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1B2029) : Colors.white,
-        borderRadius: BorderRadius.circular(26),
+        color: isDark ? const Color(0xFF242526) : Colors.white,
+        borderRadius: BorderRadius.circular(28),
         border: Border.all(
           color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
           width: 0.7,
@@ -66,8 +66,8 @@ class ComposerShell extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.06),
-            blurRadius: 18,
-            offset: const Offset(0, 4),
+            blurRadius: 24,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
@@ -83,15 +83,15 @@ class SendButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
     return IconButton.filled(
       onPressed: onPressed,
       tooltip: '发送',
       iconSize: 20,
       style: IconButton.styleFrom(
         minimumSize: const Size(44, 44),
-        backgroundColor: scheme.primary,
-        foregroundColor: scheme.onPrimary,
+        backgroundColor: theme.brightness == Brightness.dark ? Colors.white : const Color(0xFF1A1A18),
+        foregroundColor: theme.brightness == Brightness.dark ? Colors.black : Colors.white,
       ),
       icon: const Icon(Icons.arrow_upward_rounded),
     );

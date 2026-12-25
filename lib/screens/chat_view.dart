@@ -106,18 +106,17 @@ class _GroupChatViewState extends State<GroupChatView> {
                             color: theme.colorScheme.primaryContainer,
                             shape: BoxShape.circle,
                           ),
-                          child: Icon(Icons.forum_outlined,
+                          child: Icon(Icons.auto_awesome_outlined,
                               size: 30, color: theme.colorScheme.onPrimaryContainer),
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          '多模型群聊已就绪',
-                          style: theme.textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w600),
+                          '有什么想问大家的？',
+                          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.3),
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          '发一条消息，所有启用成员会并行回复。左上角或右滑打开侧边栏，可切换单独对话与办公室派活。',
+                          '发一条消息，启用成员并行回复，奈雪主持汇总。侧边栏可切换单聊与派活。',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 13.5,
