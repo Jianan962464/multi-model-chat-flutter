@@ -10,7 +10,7 @@
 ### 方式一：GitHub Actions 云端自动打包（推荐，电脑不用装 Flutter）
 1. 在 GitHub 新建仓库，将本压缩包解压后的全部文件上传到 `main` 分支（包含 `.github/workflows/build-apk.yml`）。
 2. 进入仓库 **Actions** 页面，等待 **Build Android APK** 自动运行完成（约 3–5 分钟）。
-3. 点击运行记录，在底部 **Artifacts** 下载 **`multi-model-chat-release-apk`**，解压出 `app-release.apk` 发到 Redmi K40 直接安装即可。
+3. 点击运行记录，在底部 **Artifacts** 下载 **`multi-model-chat-release-apk`**，解压出 `app-release.apk` 发到 手机 直接安装即可。
 
 ### 方式二：本地 Flutter 环境打包
 ```bash
