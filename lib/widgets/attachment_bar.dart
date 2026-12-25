@@ -1,7 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
-
-import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -110,33 +108,27 @@ Future<List<ChatAttachment>> pickAttachments(BuildContext context) async {
       return out;
     }
 
-    final result = await FilePicker.platform.pickFiles(
-      allowMultiple: true,
-      withData: true,
-      type: FileType.custom,
-      allowedExtensions: const [
-        'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp',
-        'txt', 'md', 'json', 'csv', 'log', 'xml', 'yaml', 'yml',
-        'dart', 'py', 'js', 'ts', 'java', 'kt', 'c', 'cpp', 'h',
-        'html', 'css', 'sh', 'ini', 'toml',
-      ],
-    );
-    if (result == null) return const [];
+    // 文件选择走原生 SAF 通道（MainActivity 实现），避免第三方插件兼容问题。
+    const channel = MethodChannel('mmchat/files');
+    final picked = await channel.invokeListMethod<dynamic>('pickFiles');
+    if (picked == null) return const [];
     final out = <ChatAttachment>[];
-    for (final f in result.files.take(_kMaxAttachments)) {
-      final bytes = f.bytes ??
-          (f.path != null ? await File(f.path!).readAsBytes() : null);
-      if (bytes == null) continue;
-      if (_isImageName(f.name)) {
+    for (final item in picked.take(_kMaxAttachments)) {
+      if (item is! Map) continue;
+      final name = item['name']?.toString() ?? '附件';
+      final b64 = item['base64']?.toString() ?? '';
+      if (b64.isEmpty) continue;
+      final bytes = base64Decode(b64);
+      if (_isImageName(name)) {
         if (bytes.length > 8 * 1024 * 1024) {
-          toast('${f.name} 太大（>8MB），已跳过，请先压缩');
+          toast('$name 太大（>8MB），已跳过，请先压缩');
           continue;
         }
         out.add(ChatAttachment(
-          name: f.name,
-          mime: _mimeFor(f.name),
+          name: name,
+          mime: _mimeFor(name),
           isImage: true,
-          dataBase64: base64Encode(bytes),
+          dataBase64: b64,
         ));
       } else {
         var text = utf8.decode(bytes, allowMalformed: true);
@@ -146,8 +138,8 @@ Future<List<ChatAttachment>> pickAttachments(BuildContext context) async {
           truncated = true;
         }
         out.add(ChatAttachment(
-          name: f.name,
-          mime: _mimeFor(f.name),
+          name: name,
+          mime: _mimeFor(name),
           isImage: false,
           textContent: truncated ? '$text\n…（文件过长，已截断）' : text,
         ));
