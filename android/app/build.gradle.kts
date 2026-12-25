@@ -87,7 +87,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }
@@ -101,3 +101,15 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// 临时诊断：把失败任务原因打成 GitHub Actions annotation（修好后删除）
+gradle.addListener(object : org.gradle.api.execution.TaskExecutionListener {
+    override fun beforeExecute(task: org.gradle.api.Task) {}
+    override fun afterExecute(task: org.gradle.api.Task, state: org.gradle.api.tasks.TaskState) {
+        var e: Throwable? = state.failure
+        while (e != null) {
+            println("::error::TASK ${task.path} FAILED: ${e.javaClass.name}: ${e.message}")
+            e = e.cause
+        }
+    }
+})
