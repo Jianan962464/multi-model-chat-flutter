@@ -1,0 +1,196 @@
+import 'package:flutter/material.dart';
+import '../app_controller.dart';
+import '../widgets/chat_bubble.dart';
+
+class GroupChatView extends StatefulWidget {
+  final AppController controller;
+  const GroupChatView({super.key, required this.controller});
+
+  @override
+  State<GroupChatView> createState() => _GroupChatViewState();
+}
+
+class _GroupChatViewState extends State<GroupChatView> {
+  static const int _pageStep = 60;
+  int _visibleCount = _pageStep;
+  final ScrollController _scrollController = ScrollController();
+  final TextEditingController _inputController = TextEditingController();
+  int _lastMsgCount = 0;
+
+  bool _isNearBottom() {
+    if (!_scrollController.hasClients) return true;
+    final pos = _scrollController.position;
+    return pos.maxScrollExtent - pos.pixels <= 80;
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  void _insertMention(String name) {
+    final cur = _inputController.text;
+    final tag = '@$name ';
+    if (!cur.contains('@$name')) {
+      _inputController.text = '$tag$cur';
+      _inputController.selection = TextSelection.fromPosition(
+        TextPosition(offset: _inputController.text.length),
+      );
+    }
+  }
+
+  Future<void> _send() async {
+    final text = _inputController.text.trim();
+    if (text.isEmpty) return;
+    _inputController.clear();
+    await widget.controller.sendGroupMessage(text);
+    if (_isNearBottom()) _scrollToBottom();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    _inputController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+    final theme = Theme.of(context);
+    final all = c.groupMsgs;
+
+    if (all.length > _lastMsgCount && _isNearBottom()) {
+      _scrollToBottom();
+    }
+    _lastMsgCount = all.length;
+
+    final start = (all.length - _visibleCount).clamp(0, all.length);
+    final slice = all.sublist(start);
+    final mentionList = [c.host, ...c.enabledMembers];
+
+    return Column(
+      children: [
+        Expanded(
+          child: all.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '多模型群聊已就绪',
+                          style: theme.textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '发一条消息，所有启用成员会并行回复。点顶部头像可单独对话，点右上角齿轮填写 API Key。',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: theme.hintColor,
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : ListView.builder(
+                  controller: _scrollController,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  itemCount: slice.length + (start > 0 ? 1 : 0),
+                  itemBuilder: (context, index) {
+                    if (start > 0 && index == 0) {
+                      return Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: OutlinedButton(
+                            onPressed: () =>
+                                setState(() => _visibleCount += _pageStep),
+                            child: Text('加载更早消息（还有 $start 条）'),
+                          ),
+                        ),
+                      );
+                    }
+                    final msg = slice[start > 0 ? index - 1 : index];
+                    return ChatBubble(
+                      message: msg,
+                      sender: msg.role == 'user' ? null : c.getEntity(msg.senderId),
+                      onRetry: () => c.retryGroupMessage(msg.id),
+                    );
+                  },
+                ),
+        ),
+        Container(
+          color: theme.colorScheme.surface,
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+          child: Column(
+            children: [
+              SizedBox(
+                height: 36,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: mentionList.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 6),
+                  itemBuilder: (context, i) {
+                    final m = mentionList[i];
+                    return ActionChip(
+                      label: Text('@${m.name}', style: const TextStyle(fontSize: 12)),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _insertMention(m.name),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _inputController,
+                      minLines: 1,
+                      maxLines: 4,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _send(),
+                      decoration: InputDecoration(
+                        hintText: '发消息给全体成员，或点上方 @ 单叫一位…',
+                        isDense: true,
+                        filled: true,
+                        fillColor: theme.scaffoldBackgroundColor,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 11),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    height: 44,
+                    child: FilledButton(
+                      onPressed: _send,
+                      child: const Text('发送'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

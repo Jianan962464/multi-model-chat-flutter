@@ -1,0 +1,991 @@
+import 'dart:async';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+import 'models.dart';
+import 'services/api_service.dart';
+import 'services/storage_service.dart';
+
+class AppController extends ChangeNotifier {
+  final StorageService storage = StorageService();
+
+  ThemeMode themeMode = ThemeMode.system;
+  bool hostSummaryEnabled = true;
+
+  late Map<String, ProviderConfig> providers;
+  late MemberConfig host;
+  late List<MemberConfig> members;
+
+  List<ChatMessage> groupMsgs = [];
+  Map<String, List<ChatMessage>> dmMsgs = {};
+  List<TaskArchive> tasks = [];
+
+  String statsDate = AppHelpers.todayKey();
+  Map<String, MemberStat> statsByMember = {};
+  Map<String, String> statusMap = {}; // id -> 'green' | 'red'
+  Map<String, List<String>> fetchedModels = {};
+
+  // Office dispatch draft
+  String dispatchTitle = '';
+  String dispatchContent = '';
+  Map<String, bool> dispatchSelected = {};
+  Map<String, String> dispatchRoles = {};
+
+  bool initialized = false;
+
+  Future<void> init() async {
+    await storage.init();
+    _initDefaults();
+    _loadSaved();
+    _ensureTodayStats();
+    for (var i = 0; i < members.length; i++) {
+      final m = members[i];
+      dispatchSelected[m.id] = m.enabled;
+      dispatchRoles[m.id] = kRolePresets[i % kRolePresets.length].name;
+    }
+    initialized = true;
+    notifyListeners();
+  }
+
+  void _initDefaults() {
+    providers = {
+      'amd': ProviderConfig(
+        id: 'amd',
+        name: 'AMD Token Factory',
+        shortName: 'AMD',
+        badgeColorValue: 0xFFEF4444,
+        defaultBaseUrl: 'https://developer.amd.com.cn/radeon/api/v1',
+        baseUrl: 'https://developer.amd.com.cn/radeon/api/v1',
+        keyPlaceholder: '粘贴以 rc- 开头的 Key',
+        keyLink: 'https://developer.amd.com.cn',
+        apiKey: '',
+        modelPresets: const [
+          'GLM-5.3-Flash',
+          'DeepSeek-V4.1-Flash',
+          'Qwen3.8-27B',
+        ],
+      ),
+      'openrouter': ProviderConfig(
+        id: 'openrouter',
+        name: 'OpenRouter',
+        shortName: 'OR',
+        badgeColorValue: 0xFF10B981,
+        defaultBaseUrl: 'https://openrouter.ai/api/v1',
+        baseUrl: 'https://openrouter.ai/api/v1',
+        keyPlaceholder: '粘贴以 sk-or- 开头的 Key',
+        keyLink: 'https://openrouter.ai/keys',
+        apiKey: '',
+        modelPresets: const [
+          'openrouter/free',
+          'z-ai/glm-5.3:free',
+          'nvidia/nemotron-3-ultra-550b-a55b:free',
+          'google/gemma-4-31b-it:free',
+          'nvidia/nemotron-3.5-lightning:free',
+        ],
+      ),
+    };
+
+    host = MemberConfig(
+      id: 'host',
+      name: '奈雪',
+      shortText: '奈',
+      colorValue: 0xFFD97706,
+      providerId: 'amd',
+      model: 'Qwen3.8-27B',
+      enabled: true,
+      isHost: true,
+    );
+
+    members = [
+      MemberConfig(
+        id: 'glm',
+        name: 'GLM',
+        shortText: 'G',
+        colorValue: 0xFF3B82F6,
+        providerId: 'amd',
+        model: 'GLM-5.3-Flash',
+      ),
+      MemberConfig(
+        id: 'deepseek',
+        name: 'DeepSeek',
+        shortText: 'DS',
+        colorValue: 0xFF6366F1,
+        providerId: 'amd',
+        model: 'DeepSeek-V4.1-Flash',
+      ),
+      MemberConfig(
+        id: 'amd',
+        name: 'AMD',
+        shortText: 'Q',
+        colorValue: 0xFFEF4444,
+        providerId: 'amd',
+        model: 'Qwen3.8-27B',
+      ),
+      MemberConfig(
+        id: 'openrouter',
+        name: 'OpenRouter',
+        shortText: 'OR',
+        colorValue: 0xFF10B981,
+        providerId: 'openrouter',
+        model: 'openrouter/free',
+      ),
+    ];
+  }
+
+  void _loadSaved() {
+    final cfg = storage.getJsonMap(StorageService.kConfig);
+    if (cfg != null) {
+      final tm = cfg['theme'] as String?;
+      if (tm == 'light') {
+        themeMode = ThemeMode.light;
+      } else if (tm == 'dark') {
+        themeMode = ThemeMode.dark;
+      } else {
+        themeMode = ThemeMode.system;
+      }
+      hostSummaryEnabled = cfg['hostSummaryEnabled'] != false;
+
+      if (cfg['providers'] is Map) {
+        final pm = Map<String, dynamic>.from(cfg['providers'] as Map);
+        for (final entry in providers.entries) {
+          if (pm[entry.key] is Map) {
+            final saved = Map<String, dynamic>.from(pm[entry.key] as Map);
+            entry.value.apiKey = saved['apiKey'] as String? ?? '';
+            final b = saved['baseUrl'] as String? ?? '';
+            entry.value.baseUrl = b.isNotEmpty ? b : entry.value.defaultBaseUrl;
+          }
+        }
+      }
+
+      if (cfg['host'] is Map) {
+        final hm = Map<String, dynamic>.from(cfg['host'] as Map);
+        host.model = hm['model'] as String? ?? host.model;
+        host.independentKey = hm['independentKey'] as String? ?? '';
+      }
+
+      if (cfg['members'] is List) {
+        final list = cfg['members'] as List;
+        for (final raw in list) {
+          if (raw is! Map) continue;
+          final map = Map<String, dynamic>.from(raw);
+          final id = map['id'] as String?;
+          final idx = members.indexWhere((m) => m.id == id);
+          if (idx >= 0) {
+            members[idx].model = map['model'] as String? ?? members[idx].model;
+            const staleOpenRouter = {
+              'deepseek/deepseek-chat-v3-0324:free',
+              'qwen/qwen3-235b-a22b:free',
+              'meta-llama/llama-3.3-70b-instruct:free',
+            };
+            if (members[idx].providerId == 'openrouter' &&
+                staleOpenRouter.contains(members[idx].model)) {
+              members[idx].model = 'openrouter/free';
+            }
+            members[idx].enabled = map['enabled'] != false;
+            members[idx].independentKey =
+                map['independentKey'] as String? ?? '';
+          }
+        }
+      }
+    }
+
+    final gList = storage.getJsonList(StorageService.kGroupMsgs);
+    if (gList != null) {
+      groupMsgs = gList
+          .whereType<Map>()
+          .map((e) => ChatMessage.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    }
+
+    final dMap = storage.getJsonMap(StorageService.kDmMsgs);
+    if (dMap != null) {
+      dmMsgs = dMap.map((k, v) {
+        final list = (v is List ? v : [])
+            .whereType<Map>()
+            .map((e) => ChatMessage.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+        return MapEntry(k, list);
+      });
+    }
+
+    final tList = storage.getJsonList(StorageService.kTasks);
+    if (tList != null) {
+      tasks = tList
+          .whereType<Map>()
+          .map((e) => TaskArchive.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    }
+
+    final sMap = storage.getJsonMap(StorageService.kStats);
+    if (sMap != null) {
+      statsDate = sMap['date'] as String? ?? AppHelpers.todayKey();
+      if (sMap['byMember'] is Map) {
+        final bm = Map<String, dynamic>.from(sMap['byMember'] as Map);
+        statsByMember = bm.map((k, v) => MapEntry(
+            k, MemberStat.fromJson(Map<String, dynamic>.from(v as Map))));
+      }
+    }
+
+    final stMap = storage.getJsonMap(StorageService.kStatus);
+    if (stMap != null) {
+      statusMap = stMap.map((k, v) => MapEntry(k, v.toString()));
+    }
+
+    final fm = storage.getJsonMap('mmchat_fetched_models_v1');
+    if (fm != null) {
+      fetchedModels = fm.map((k, v) => MapEntry(
+          k, (v is List ? v : const []).map((e) => e.toString()).toList()));
+    }
+  }
+
+  void _ensureTodayStats() {
+    final tk = AppHelpers.todayKey();
+    if (statsDate != tk) {
+      statsDate = tk;
+      statsByMember = {};
+      _persistStats();
+    }
+  }
+
+  Future<void> _persistConfig() => storage.setJson(StorageService.kConfig, {
+        'theme': themeMode == ThemeMode.light
+            ? 'light'
+            : (themeMode == ThemeMode.dark ? 'dark' : 'system'),
+        'hostSummaryEnabled': hostSummaryEnabled,
+        'host': host.toJson(),
+        'providers': providers.map((k, v) => MapEntry(k, v.toJson())),
+        'members': members.map((e) => e.toJson()).toList(),
+      });
+
+  Future<void> _persistGroup() => storage.setJson(
+      StorageService.kGroupMsgs, groupMsgs.map((e) => e.toJson()).toList());
+
+  Future<void> _persistDm() => storage.setJson(
+        StorageService.kDmMsgs,
+        dmMsgs.map((k, v) => MapEntry(k, v.map((e) => e.toJson()).toList())),
+      );
+
+  Future<void> _persistTasks() => storage.setJson(
+      StorageService.kTasks, tasks.map((e) => e.toJson()).toList());
+
+  Future<void> _persistStats() => storage.setJson(StorageService.kStats, {
+        'date': statsDate,
+        'byMember': statsByMember.map((k, v) => MapEntry(k, v.toJson())),
+      });
+
+  Future<void> _persistStatus() =>
+      storage.setJson(StorageService.kStatus, statusMap);
+
+  List<MemberConfig> get enabledMembers =>
+      members.where((m) => m.enabled).toList();
+
+  MemberConfig? getEntity(String id) {
+    if (id == 'host') return host;
+    for (final m in members) {
+      if (m.id == id) return m;
+    }
+    return null;
+  }
+
+  String getEffectiveKey(MemberConfig m) {
+    if (m.independentKey.trim().isNotEmpty) return m.independentKey.trim();
+    return providers[m.providerId]?.apiKey.trim() ?? '';
+  }
+
+  String getEffectiveBaseUrl(String providerId) {
+    final p = providers[providerId];
+    if (p == null) return '';
+    return p.baseUrl.trim().isNotEmpty ? p.baseUrl.trim() : p.defaultBaseUrl;
+  }
+
+  MemberStatus getEntityStatus(String id) {
+    final e = getEntity(id);
+    if (e == null) return MemberStatus.gray;
+    if (getEffectiveKey(e).isEmpty) return MemberStatus.gray;
+    final rec = statusMap[id];
+    if (rec == 'green') return MemberStatus.green;
+    if (rec == 'red') return MemberStatus.red;
+    return MemberStatus.yellow;
+  }
+
+  MemberStatus getProviderStatus(String pid) {
+    final p = providers[pid];
+    if (p == null || p.apiKey.trim().isEmpty) return MemberStatus.gray;
+    final related = <String?>[];
+    if (host.providerId == pid && host.independentKey.isEmpty) {
+      related.add(statusMap['host']);
+    }
+    for (final m in members) {
+      if (m.providerId == pid && m.independentKey.isEmpty) {
+        related.add(statusMap[m.id]);
+      }
+    }
+    if (related.contains('green')) return MemberStatus.green;
+    if (related.contains('red')) return MemberStatus.red;
+    return MemberStatus.yellow;
+  }
+
+  void _setEntityStatus(String id, String st) {
+    statusMap[id] = st;
+    _persistStatus();
+  }
+
+  void _invalidateProviderStatus(String pid) {
+    if (host.providerId == pid && host.independentKey.isEmpty) {
+      statusMap.remove('host');
+    }
+    for (final m in members) {
+      if (m.providerId == pid && m.independentKey.isEmpty) {
+        statusMap.remove(m.id);
+      }
+    }
+    _persistStatus();
+  }
+
+  void _recordStat(String id) {
+    _ensureTodayStats();
+    final cur = statsByMember[id] ?? MemberStat();
+    cur.count += 1;
+    cur.lastAt = DateTime.now().millisecondsSinceEpoch;
+    statsByMember[id] = cur;
+    _persistStats();
+  }
+
+  MemberStat getStat(String id) {
+    _ensureTodayStats();
+    return statsByMember[id] ?? MemberStat();
+  }
+
+  // Settings mutations
+  void setThemeMode(ThemeMode mode) {
+    themeMode = mode;
+    _persistConfig();
+    notifyListeners();
+  }
+
+  void setHostSummaryEnabled(bool val) {
+    hostSummaryEnabled = val;
+    _persistConfig();
+    notifyListeners();
+  }
+
+  void setMemberEnabled(String id, bool val) {
+    final m = getEntity(id);
+    if (m == null || m.isHost) return;
+    m.enabled = val;
+    dispatchSelected[id] = val;
+    _persistConfig();
+    notifyListeners();
+  }
+
+  void setMemberModel(String id, String modelId) {
+    final m = getEntity(id);
+    if (m == null) return;
+    m.model = modelId.trim();
+    statusMap.remove(id);
+    _persistStatus();
+    _persistConfig();
+    notifyListeners();
+  }
+
+  void saveProvider(String pid, {String? newKey, String? newBaseUrl}) {
+    final p = providers[pid];
+    if (p == null) return;
+    bool changedKey = false;
+    if (newKey != null) {
+      final k = newKey.trim();
+      if (k != p.apiKey) {
+        p.apiKey = k;
+        changedKey = true;
+      }
+    }
+    if (newBaseUrl != null) {
+      final b = newBaseUrl.trim();
+      p.baseUrl = b.isNotEmpty ? b : p.defaultBaseUrl;
+    }
+    if (changedKey) _invalidateProviderStatus(pid);
+    _persistConfig();
+    notifyListeners();
+  }
+
+  void deleteProviderKey(String pid) {
+    final p = providers[pid];
+    if (p == null) return;
+    p.apiKey = '';
+    _invalidateProviderStatus(pid);
+    _persistConfig();
+    notifyListeners();
+  }
+
+  Future<String?> testProvider(String pid) async {
+    final p = providers[pid];
+    if (p == null || p.apiKey.trim().isEmpty) {
+      return '请先填写并保存 Key';
+    }
+    final target = members.firstWhere(
+      (m) => m.providerId == pid,
+      orElse: () => host,
+    );
+    try {
+      await ApiService.chatCompletion(
+        baseUrl: getEffectiveBaseUrl(pid),
+        apiKey: p.apiKey,
+        model: target.model,
+        providerId: pid,
+        messages: const [
+          {'role': 'user', 'content': '回复OK'}
+        ],
+        timeout: const Duration(seconds: 25),
+      );
+      if (host.providerId == pid) _setEntityStatus('host', 'green');
+      for (final m in members) {
+        if (m.providerId == pid && m.independentKey.isEmpty) {
+          _setEntityStatus(m.id, 'green');
+        }
+      }
+      notifyListeners();
+      return null;
+    } catch (e) {
+      if (host.providerId == pid) _setEntityStatus('host', 'red');
+      for (final m in members) {
+        if (m.providerId == pid && m.independentKey.isEmpty) {
+          _setEntityStatus(m.id, 'red');
+        }
+      }
+      notifyListeners();
+      return e.toString();
+    }
+  }
+
+  List<String> getModelOptions(String pid) {
+    final p = providers[pid];
+    if (p == null) return const [];
+    final online = fetchedModels[pid];
+    if (online != null && online.isNotEmpty) {
+      // 预设（默认/常用免费模型）置顶，在线列表其余按字母序，避免被淹没。
+      final rest = online.where((id) => !p.modelPresets.contains(id)).toList()
+        ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      return [...p.modelPresets, ...rest];
+    }
+    return p.modelPresets;
+  }
+
+  Future<String?> refreshProviderModels(String pid) async {
+    final p = providers[pid];
+    if (p == null) return '供应商不存在';
+    try {
+      final list = await ApiService.fetchModels(
+        baseUrl: getEffectiveBaseUrl(pid),
+        apiKey: p.apiKey,
+        providerId: pid,
+      );
+      fetchedModels[pid] = list;
+      await storage.setJson('mmchat_fetched_models_v1', fetchedModels);
+      notifyListeners();
+      return null;
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  // Group Chat logic
+  List<MemberConfig> _parseMentions(String text) {
+    final candidates = [host, ...enabledMembers];
+    final matched = <MemberConfig>[];
+    for (final c in candidates) {
+      final escaped = RegExp.escape(c.name);
+      final reg = RegExp('@$escaped(?![A-Za-z0-9_])', caseSensitive: false);
+      if (reg.hasMatch(text)) matched.add(c);
+    }
+    if (RegExp(r'@主持(?![\u4e00-\u9fa5A-Za-z0-9_])').hasMatch(text) &&
+        !matched.any((e) => e.id == 'host')) {
+      matched.add(host);
+    }
+    return matched;
+  }
+
+  List<Map<String, String>> _buildGroupContext(
+      List<ChatMessage> history, MemberConfig target) {
+    final names = enabledMembers.map((e) => e.name).join('、');
+    final sys = target.isHost
+        ? '你是主持人「${host.name}」，正在主持多模型群聊（成员：$names）。用简体中文简洁、中立、清晰地回答。'
+        : '你是 ${target.name}，正在参加由「${host.name}」主持的多模型群聊（成员还有：$names）。请用简体中文直接、简洁、独立地回复用户。';
+
+    final recent = history.where((m) => m.state == MsgState.done).toList();
+    final slice = recent.length > 20 ? recent.sublist(recent.length - 20) : recent;
+
+    final out = <Map<String, String>>[
+      {'role': 'system', 'content': sys}
+    ];
+    for (final m in slice) {
+      if (m.role == 'user') {
+        out.add({'role': 'user', 'content': m.content});
+      } else if (m.senderId == target.id) {
+        out.add({'role': 'assistant', 'content': m.content});
+      } else {
+        out.add({'role': 'user', 'content': '[${m.senderName} 的观点]：${m.content}'});
+      }
+    }
+    return out;
+  }
+
+  Future<void> sendGroupMessage(String rawText) async {
+    final text = rawText.trim();
+    if (text.isEmpty) return;
+
+    final mentioned = _parseMentions(text);
+    final isTargeted = mentioned.isNotEmpty;
+    final targets = isTargeted ? mentioned : enabledMembers;
+    if (targets.isEmpty) return;
+
+    final userMsg = ChatMessage(
+      id: AppHelpers.genId('u'),
+      role: 'user',
+      senderId: 'user',
+      senderName: '我',
+      content: text,
+      ts: DateTime.now().millisecondsSinceEpoch,
+    );
+    final snapshot = [...groupMsgs, userMsg];
+    groupMsgs.add(userMsg);
+
+    final pending = <MapEntry<MemberConfig, ChatMessage>>[];
+    for (final m in targets) {
+      final p = ChatMessage(
+        id: AppHelpers.genId('m'),
+        role: 'assistant',
+        senderId: m.id,
+        senderName: m.name,
+        state: MsgState.pending,
+        ts: DateTime.now().millisecondsSinceEpoch,
+      );
+      groupMsgs.add(p);
+      pending.add(MapEntry(m, p));
+    }
+    _persistGroup();
+    notifyListeners();
+
+    // Launch all calls strictly in parallel
+    await Future.wait(pending.map((entry) async {
+      final m = entry.key;
+      final msg = entry.value;
+      try {
+        final reply = await ApiService.chatCompletion(
+          baseUrl: getEffectiveBaseUrl(m.providerId),
+          apiKey: getEffectiveKey(m),
+          model: m.model,
+          providerId: m.providerId,
+          messages: _buildGroupContext(snapshot, m),
+        );
+        msg.state = MsgState.done;
+        msg.content = reply;
+        msg.error = '';
+        msg.ts = DateTime.now().millisecondsSinceEpoch;
+        _setEntityStatus(m.id, 'green');
+        _recordStat(m.id);
+      } catch (e) {
+        msg.state = MsgState.error;
+        msg.error = e.toString();
+        msg.ts = DateTime.now().millisecondsSinceEpoch;
+        if (getEffectiveKey(m).isNotEmpty) {
+          _setEntityStatus(m.id, 'red');
+        }
+      }
+      _persistGroup();
+      notifyListeners();
+    }));
+
+    // Auto host summary on broadcast
+    if (!isTargeted && hostSummaryEnabled) {
+      final anyOk = pending.any((e) => e.value.state == MsgState.done);
+      if (anyOk) {
+        final hMsg = ChatMessage(
+          id: AppHelpers.genId('h'),
+          role: 'assistant',
+          senderId: 'host',
+          senderName: host.name,
+          state: MsgState.pending,
+          ts: DateTime.now().millisecondsSinceEpoch,
+        );
+        groupMsgs.add(hMsg);
+        _persistGroup();
+        notifyListeners();
+
+        final digest = pending.map((e) {
+          final m = e.key;
+          final msg = e.value;
+          return msg.state == MsgState.done
+              ? '【${m.name}】\n${msg.content}'
+              : '【${m.name}】未成功（${msg.error}）';
+        }).join('\n\n');
+
+        try {
+          final sum = await ApiService.chatCompletion(
+            baseUrl: getEffectiveBaseUrl(host.providerId),
+            apiKey: getEffectiveKey(host),
+            model: host.model,
+            providerId: host.providerId,
+            messages: [
+              {
+                'role': 'system',
+                'content':
+                    '你是主持人「${host.name}」。请用简体中文对各成员的回复做简短汇总点评（100-220字左右）：概括核心共识、指出关键分歧，并给出一句简洁建议。'
+              },
+              {
+                'role': 'user',
+                'content': '用户问题：$text\n\n各成员回复：\n$digest'
+              }
+            ],
+          );
+          hMsg.state = MsgState.done;
+          hMsg.content = sum;
+          hMsg.ts = DateTime.now().millisecondsSinceEpoch;
+          _setEntityStatus('host', 'green');
+          _recordStat('host');
+        } catch (e) {
+          hMsg.state = MsgState.done;
+          hMsg.content = '（主持汇总暂未生成：$e）';
+          hMsg.ts = DateTime.now().millisecondsSinceEpoch;
+          if (getEffectiveKey(host).isNotEmpty) {
+            _setEntityStatus('host', 'red');
+          }
+        }
+        _persistGroup();
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> retryGroupMessage(String msgId) async {
+    final idx = groupMsgs.indexWhere((e) => e.id == msgId);
+    if (idx < 0) return;
+    final msg = groupMsgs[idx];
+    final m = getEntity(msg.senderId);
+    if (m == null) return;
+    msg.state = MsgState.pending;
+    msg.error = '';
+    notifyListeners();
+    try {
+      final reply = await ApiService.chatCompletion(
+        baseUrl: getEffectiveBaseUrl(m.providerId),
+        apiKey: getEffectiveKey(m),
+        model: m.model,
+        providerId: m.providerId,
+        messages: _buildGroupContext(groupMsgs.sublist(0, idx), m),
+      );
+      msg.state = MsgState.done;
+      msg.content = reply;
+      msg.ts = DateTime.now().millisecondsSinceEpoch;
+      _setEntityStatus(m.id, 'green');
+      _recordStat(m.id);
+    } catch (e) {
+      msg.state = MsgState.error;
+      msg.error = e.toString();
+      if (getEffectiveKey(m).isNotEmpty) _setEntityStatus(m.id, 'red');
+    }
+    _persistGroup();
+    notifyListeners();
+  }
+
+  // DM Logic
+  List<ChatMessage> getDmList(String memberId) => dmMsgs[memberId] ?? [];
+
+  List<Map<String, String>> _buildDmContext(
+      List<ChatMessage> history, MemberConfig m) {
+    final sys = '你是 ${m.name}，正在与用户进行一对一单独对话。请用简体中文清晰、准确地回复。';
+    final recent = history.where((e) => e.state == MsgState.done).toList();
+    final slice = recent.length > 20 ? recent.sublist(recent.length - 20) : recent;
+    return [
+      {'role': 'system', 'content': sys},
+      ...slice.map((e) => {
+            'role': e.role == 'user' ? 'user' : 'assistant',
+            'content': e.content,
+          })
+    ];
+  }
+
+  Future<void> sendDmMessage(String memberId, String rawText) async {
+    final text = rawText.trim();
+    final m = getEntity(memberId);
+    if (text.isEmpty || m == null) return;
+
+    final list = dmMsgs.putIfAbsent(memberId, () => []);
+    final userMsg = ChatMessage(
+      id: AppHelpers.genId('du'),
+      role: 'user',
+      senderId: 'user',
+      senderName: '我',
+      content: text,
+      ts: DateTime.now().millisecondsSinceEpoch,
+    );
+    final snapshot = [...list, userMsg];
+    final pMsg = ChatMessage(
+      id: AppHelpers.genId('dm'),
+      role: 'assistant',
+      senderId: m.id,
+      senderName: m.name,
+      state: MsgState.pending,
+      ts: DateTime.now().millisecondsSinceEpoch,
+    );
+    list.addAll([userMsg, pMsg]);
+    _persistDm();
+    notifyListeners();
+
+    try {
+      final reply = await ApiService.chatCompletion(
+        baseUrl: getEffectiveBaseUrl(m.providerId),
+        apiKey: getEffectiveKey(m),
+        model: m.model,
+        providerId: m.providerId,
+        messages: _buildDmContext(snapshot, m),
+      );
+      pMsg.state = MsgState.done;
+      pMsg.content = reply;
+      pMsg.ts = DateTime.now().millisecondsSinceEpoch;
+      _setEntityStatus(m.id, 'green');
+      _recordStat(m.id);
+    } catch (e) {
+      pMsg.state = MsgState.error;
+      pMsg.error = e.toString();
+      if (getEffectiveKey(m).isNotEmpty) _setEntityStatus(m.id, 'red');
+    }
+    _persistDm();
+    notifyListeners();
+  }
+
+  Future<void> retryDmMessage(String memberId, String msgId) async {
+    final list = dmMsgs[memberId];
+    final m = getEntity(memberId);
+    if (list == null || m == null) return;
+    final idx = list.indexWhere((e) => e.id == msgId);
+    if (idx < 0) return;
+    final pMsg = list[idx];
+    pMsg.state = MsgState.pending;
+    pMsg.error = '';
+    notifyListeners();
+    try {
+      final reply = await ApiService.chatCompletion(
+        baseUrl: getEffectiveBaseUrl(m.providerId),
+        apiKey: getEffectiveKey(m),
+        model: m.model,
+        providerId: m.providerId,
+        messages: _buildDmContext(list.sublist(0, idx), m),
+      );
+      pMsg.state = MsgState.done;
+      pMsg.content = reply;
+      pMsg.ts = DateTime.now().millisecondsSinceEpoch;
+      _setEntityStatus(m.id, 'green');
+      _recordStat(m.id);
+    } catch (e) {
+      pMsg.state = MsgState.error;
+      pMsg.error = e.toString();
+      if (getEffectiveKey(m).isNotEmpty) _setEntityStatus(m.id, 'red');
+    }
+    _persistDm();
+    notifyListeners();
+  }
+
+  // Office Dispatch Logic
+  void updateDispatchDraft({String? title, String? content}) {
+    if (title != null) dispatchTitle = title;
+    if (content != null) dispatchContent = content;
+    notifyListeners();
+  }
+
+  void toggleDispatchMember(String id) {
+    dispatchSelected[id] = !(dispatchSelected[id] ?? false);
+    notifyListeners();
+  }
+
+  void setDispatchRole(String id, String role) {
+    dispatchRoles[id] = role;
+    notifyListeners();
+  }
+
+  Future<TaskArchive?> submitDispatch() async {
+    final title = dispatchTitle.trim();
+    final content = dispatchContent.trim();
+    final selected =
+        enabledMembers.where((m) => dispatchSelected[m.id] == true).toList();
+    if (title.isEmpty || content.isEmpty || selected.isEmpty) return null;
+
+    final task = TaskArchive(
+      id: AppHelpers.genId('task'),
+      title: title,
+      content: content,
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+      running: true,
+      results: selected
+          .map((m) => TaskResultItem(
+                memberId: m.id,
+                memberName: m.name,
+                role: dispatchRoles[m.id] ?? kRolePresets.first.name,
+                state: MsgState.pending,
+              ))
+          .toList(),
+    );
+
+    tasks.insert(0, task);
+    dispatchTitle = '';
+    dispatchContent = '';
+    _persistTasks();
+    notifyListeners();
+
+    await Future.wait(List.generate(selected.length, (i) async {
+      final m = selected[i];
+      final slot = task.results[i];
+      final preset = kRolePresets.where((r) => r.name == slot.role).toList();
+      final sys = preset.isNotEmpty
+          ? '你是 ${m.name}，本次派活任务你负责「${preset.first.name}」视角：${preset.first.desc}。请用简体中文输出结构清晰的观点。'
+          : '你是 ${m.name}，本次派活任务你负责「${slot.role}」视角。请围绕该视角用简体中文输出结构清晰的观点。';
+      try {
+        final reply = await ApiService.chatCompletion(
+          baseUrl: getEffectiveBaseUrl(m.providerId),
+          apiKey: getEffectiveKey(m),
+          model: m.model,
+          providerId: m.providerId,
+          messages: [
+            {'role': 'system', 'content': sys},
+            {'role': 'user', 'content': '任务标题：$title\n\n任务内容：\n$content'},
+          ],
+        );
+        slot.state = MsgState.done;
+        slot.content = reply;
+        _setEntityStatus(m.id, 'green');
+        _recordStat(m.id);
+      } catch (e) {
+        slot.state = MsgState.error;
+        slot.error = e.toString();
+        if (getEffectiveKey(m).isNotEmpty) _setEntityStatus(m.id, 'red');
+      }
+      _persistTasks();
+      notifyListeners();
+    }));
+
+    // Host summary verdict
+    task.hostSummary = TaskResultItem(
+      memberId: 'host',
+      memberName: host.name,
+      role: '主持汇总裁定',
+      state: MsgState.pending,
+    );
+    _persistTasks();
+    notifyListeners();
+
+    final digest = task.results.map((r) {
+      return r.state == MsgState.done
+          ? '【${r.memberName} · ${r.role}】\n${r.content}'
+          : '【${r.memberName} · ${r.role}】未完成（${r.error}）';
+    }).join('\n\n');
+
+    try {
+      final sum = await ApiService.chatCompletion(
+        baseUrl: getEffectiveBaseUrl(host.providerId),
+        apiKey: getEffectiveKey(host),
+        model: host.model,
+        providerId: host.providerId,
+        messages: [
+          {
+            'role': 'system',
+            'content':
+                '你是主持人「${host.name}」。请对以下多角色并行的任务结果进行汇总裁定：1) 核心共识；2) 关键分歧或盲点；3) 最终裁定与下一步建议。用简体中文简洁输出。'
+          },
+          {
+            'role': 'user',
+            'content': '任务标题：$title\n任务内容：$content\n\n各成员结果：\n$digest'
+          }
+        ],
+      );
+      task.hostSummary!.state = MsgState.done;
+      task.hostSummary!.content = sum;
+      _setEntityStatus('host', 'green');
+      _recordStat('host');
+    } catch (e) {
+      task.hostSummary!.state = MsgState.error;
+      task.hostSummary!.error = e.toString();
+      if (getEffectiveKey(host).isNotEmpty) _setEntityStatus('host', 'red');
+    }
+
+    task.running = false;
+    _persistTasks();
+    notifyListeners();
+    return task;
+  }
+
+  void deleteTask(String id) {
+    tasks.removeWhere((t) => t.id == id);
+    _persistTasks();
+    notifyListeners();
+  }
+
+  void clearAllChats() {
+    groupMsgs = [];
+    dmMsgs = {};
+    _persistGroup();
+    _persistDm();
+    notifyListeners();
+  }
+
+  Future<void> shareMarkdownFile(String fileName, String content) async {
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/$fileName');
+    await file.writeAsString(content);
+    await Share.shareXFiles([XFile(file.path)], text: fileName);
+  }
+
+  Future<void> exportAllChats() async {
+    final buf = StringBuffer()
+      ..writeln('# 多模型群聊导出记录')
+      ..writeln('导出时间：${DateTime.now()}')
+      ..writeln()
+      ..writeln('## 群聊记录');
+    for (final m in groupMsgs) {
+      buf
+        ..writeln()
+        ..writeln('**${m.senderName}** (${AppHelpers.formatDateTime(m.ts)}):')
+        ..writeln(m.state == MsgState.done ? m.content : '（${m.error}）');
+    }
+    for (final entry in dmMsgs.entries) {
+      if (entry.value.isEmpty) continue;
+      final name = getEntity(entry.key)?.name ?? entry.key;
+      buf
+        ..writeln()
+        ..writeln('## 单聊：$name');
+      for (final m in entry.value) {
+        buf
+          ..writeln()
+          ..writeln('**${m.senderName}** (${AppHelpers.formatDateTime(m.ts)}):')
+          ..writeln(m.state == MsgState.done ? m.content : '（${m.error}）');
+      }
+    }
+    await shareMarkdownFile('多模型群聊记录-${AppHelpers.todayKey()}.md', buf.toString());
+  }
+
+  Future<void> exportTask(TaskArchive t) async {
+    final buf = StringBuffer()
+      ..writeln('# ${t.title}')
+      ..writeln()
+      ..writeln('- 时间：${AppHelpers.formatDateTime(t.createdAt)}')
+      ..writeln()
+      ..writeln('## 任务内容')
+      ..writeln(t.content);
+    if (t.hostSummary != null && t.hostSummary!.content.isNotEmpty) {
+      buf
+        ..writeln()
+        ..writeln('## 主持汇总裁定（${host.name}）')
+        ..writeln(t.hostSummary!.content);
+    }
+    buf
+      ..writeln()
+      ..writeln('## 各成员结果');
+    for (final r in t.results) {
+      buf
+        ..writeln()
+        ..writeln('### ${r.memberName} · ${r.role}')
+        ..writeln(r.state == MsgState.done ? r.content : '（未完成：${r.error}）');
+    }
+    final safe = t.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    await shareMarkdownFile('$safe.md', buf.toString());
+  }
+}
