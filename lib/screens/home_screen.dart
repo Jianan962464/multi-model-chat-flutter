@@ -18,8 +18,9 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  // 'group' | 'office' | memberId（单独对话）
-  String _selection = 'group';
+  // 'group:<id>' | 'office' | memberId（单独对话）
+  String? _selection;
+  String get _sel => _selection ?? 'group:${widget.controller.activeGroupId}';
 
   void _select(String sel) {
     setState(() => _selection = sel);
@@ -36,19 +37,22 @@ class _HomeScreenState extends State<HomeScreen> {
 
   String get _title {
     final c = widget.controller;
-    if (_selection == 'group') return '群聊';
-    if (_selection == 'office') return '办公室 · 派活';
-    return c.getEntity(_selection)?.name ?? '单独对话';
+    if (_sel.startsWith('group:')) return c.activeGroup.name;
+    if (_sel == 'office') return '办公室 · 派活';
+    return c.getEntity(_sel)?.name ?? '单独对话';
   }
 
   String? get _subtitle {
     final c = widget.controller;
-    if (_selection == 'group') {
-      final n = c.enabledMembers.length;
+    if (_sel.startsWith('group:')) {
+      final n = c.groupMembers().length;
       return n == 0 ? '暂无启用成员' : '$n 位成员并行回复';
     }
-    if (_selection == 'office') return '分角色并行 · 主持汇总';
-    final m = c.getEntity(_selection);
+    if (_sel == 'office') {
+      final r = c.runningTaskCount;
+      return r > 0 ? '$r 单执行中 · 分角色并行' : '分角色并行 · 主持汇总';
+    }
+    final m = c.getEntity(_sel);
     if (m == null) return null;
     return '${m.model} · ${c.getEntityStatus(m.id).label}';
   }
@@ -56,11 +60,15 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
-    // 当前选中的成员被删除时回退群聊
-    if (_selection != 'group' &&
-        _selection != 'office' &&
-        c.getEntity(_selection) == null) {
-      _selection = 'group';
+    // 当前选中的成员/群聊被删除时回退当前群聊
+    if (!_sel.startsWith('group:') &&
+        _sel != 'office' &&
+        c.getEntity(_sel) == null) {
+      _selection = 'group:${c.activeGroupId}';
+    }
+    if (_sel.startsWith('group:') &&
+        !c.groups.any((g) => 'group:${g.id}' == _sel)) {
+      _selection = 'group:${c.activeGroupId}';
     }
     final scheme = Theme.of(context).colorScheme;
 
@@ -68,7 +76,7 @@ class _HomeScreenState extends State<HomeScreen> {
       drawerEnableOpenDragGesture: true,
       drawer: _Sidebar(
         controller: c,
-        selection: _selection,
+        selection: _sel,
         onSelect: _select,
         onOpenSettings: () {
           Navigator.of(context).pop();
@@ -123,15 +131,15 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           child: KeyedSubtree(
-            key: ValueKey(_selection),
-            child: switch (_selection) {
-              'group' => GroupChatView(controller: c),
-              'office' => OfficeScreen(
-                  controller: c,
-                  onOpenDm: (m) => setState(() => _selection = m.id),
-                ),
-              _ => DmView(controller: c, memberId: _selection),
-            },
+            key: ValueKey(_sel),
+            child: _sel.startsWith('group:')
+                ? GroupChatView(controller: c)
+                : _sel == 'office'
+                    ? OfficeScreen(
+                        controller: c,
+                        onOpenDm: (m) => setState(() => _selection = m.id),
+                      )
+                    : DmView(controller: c, memberId: _sel),
           ),
         ),
       ),
@@ -186,15 +194,48 @@ class _Sidebar extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                 children: [
-                  _NavItem(
-                    icon: Icons.forum_outlined,
-                    title: '群聊',
-                    subtitle: c.enabledMembers.isEmpty
-                        ? '暂无启用成员'
-                        : '${c.enabledMembers.length} 位成员并行回复',
-                    selected: selection == 'group',
-                    onTap: () => onSelect('group'),
+                  Row(
+                    children: [
+                      const Expanded(child: _SidebarLabel('群聊')),
+                      IconButton(
+                        tooltip: '新建群聊',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.add_rounded, size: 20),
+                        onPressed: () => _showGroupEditor(context, c,
+                            onCreated: (g) => onSelect('group:${g.id}')),
+                      ),
+                    ],
                   ),
+                  ...c.groups.map((g) {
+                    final n = c.groupMembers(g).length;
+                    return _NavItem(
+                      icon: Icons.forum_outlined,
+                      title: g.name,
+                      subtitle: n == 0 ? '暂无启用成员' : '$n 位成员并行回复',
+                      selected: selection == 'group:${g.id}',
+                      onTap: () {
+                        c.setActiveGroup(g.id);
+                        onSelect('group:${g.id}');
+                      },
+                      trailing: PopupMenuButton<String>(
+                        icon: const Icon(Icons.more_horiz_rounded, size: 19),
+                        onSelected: (v) {
+                          if (v == 'rename') {
+                            _showGroupEditor(context, c, existing: g);
+                          } else if (v == 'members') {
+                            _showGroupEditor(context, c, existing: g);
+                          } else if (v == 'delete') {
+                            _confirmDeleteGroup(context, c, g);
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(value: 'rename', child: Text('重命名 / 成员')),
+                          if (c.groups.length > 1)
+                            const PopupMenuItem(value: 'delete', child: Text('删除群聊')),
+                        ],
+                      ),
+                    );
+                  }),
                   const _SidebarLabel('单独对话'),
                   ...dmMembers.map((m) {
                     final st = c.getEntityStatus(m.id);
@@ -269,6 +310,7 @@ class _NavItem extends StatelessWidget {
   final String? subtitle;
   final bool selected;
   final VoidCallback onTap;
+  final Widget? trailing;
 
   const _NavItem({
     this.icon,
@@ -277,6 +319,7 @@ class _NavItem extends StatelessWidget {
     this.subtitle,
     required this.selected,
     required this.onTap,
+    this.trailing,
   });
 
   @override
@@ -335,6 +378,7 @@ class _NavItem extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (trailing != null) trailing!,
               ],
             ),
           ),
@@ -342,4 +386,93 @@ class _NavItem extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 新建 / 编辑群聊：名称 + 成员勾选（全不勾 = 全部启用成员）。
+void _showGroupEditor(BuildContext context, AppController c,
+    {GroupChat? existing, ValueChanged<GroupChat>? onCreated}) {
+  final nameCtrl = TextEditingController(text: existing?.name ?? '');
+  final checked = <String>{
+    ...(existing == null || existing.memberIds.isEmpty
+        ? c.enabledMembers.map((m) => m.id)
+        : existing.memberIds),
+  };
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setSheet) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(18, 0, 18,
+              MediaQuery.of(ctx).viewInsets.bottom + 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(existing == null ? '新建群聊' : '群聊设置',
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 14),
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                    labelText: '群聊名称', hintText: '如：股票讨论 / 日常闲聊'),
+              ),
+              const SizedBox(height: 12),
+              const Text('参与成员', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              ...c.members.map((m) => CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: checked.contains(m.id),
+                    title: Text(m.name),
+                    subtitle: Text(m.enabled ? m.model : '已停用 · ${m.model}',
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                    onChanged: (v) => setSheet(() {
+                      if (v == true) { checked.add(m.id); } else { checked.remove(m.id); }
+                    }),
+                  )),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: () {
+                  final name = nameCtrl.text.trim();
+                  GroupChat? created;
+                  if (existing == null) {
+                    created = c.createGroup(
+                        name.isEmpty ? '新群聊' : name, checked.toList());
+                  } else {
+                    if (name.isNotEmpty) c.renameGroup(existing.id, name);
+                    c.setGroupMembers(existing.id, checked.toList());
+                  }
+                  Navigator.pop(ctx);
+                  if (created != null) onCreated?.call(created);
+                },
+                child: Text(existing == null ? '创建并打开' : '保存'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Future<void> _confirmDeleteGroup(
+    BuildContext context, AppController c, GroupChat g) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('删除群聊「${g.name}」'),
+      content: const Text('该群聊的记录将一并删除。确定继续？'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('删除'),
+        ),
+      ],
+    ),
+  );
+  if (ok == true) c.deleteGroup(g.id);
 }

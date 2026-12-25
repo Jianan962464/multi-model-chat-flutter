@@ -122,11 +122,18 @@ class _OfficeScreenState extends State<OfficeScreen> {
   }
 
   Future<void> _submit() async {
-    final task = await widget.controller.submitDispatch();
+    final c = widget.controller;
+    final task = await c.submitDispatch();
+    if (!mounted) return;
     if (task != null) {
       _titleCtrl.clear();
       _contentCtrl.clear();
       setState(() => _expandedTaskIds.add(task.id));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('已派发「${task.title}」，后台并行执行，可继续派下一单')));
+    } else if (c.lastDispatchError.isNotEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(c.lastDispatchError)));
     }
   }
 
@@ -308,12 +315,22 @@ class _OfficeScreenState extends State<OfficeScreen> {
                   style: TextStyle(fontSize: 12, color: theme.hintColor),
                 ),
                 const SizedBox(height: 10),
+                Text(
+                  '正在跑 ${c.runningTaskCount}/${AppController.maxConcurrentTasks} 单 · 可连续派发多单并行，互不阻塞',
+                  style: TextStyle(fontSize: 12, color: theme.hintColor),
+                ),
+                const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
                   height: 46,
                   child: FilledButton(
-                    onPressed: missing.isEmpty ? _submit : null,
-                    child: Text('派活给 ${selected.length} 位'),
+                    onPressed: missing.isEmpty &&
+                            c.runningTaskCount < AppController.maxConcurrentTasks
+                        ? _submit
+                        : null,
+                    child: Text(c.runningTaskCount >= AppController.maxConcurrentTasks
+                        ? '已达并行上限，等一单完成'
+                        : '派活给 ${selected.length} 位'),
                   ),
                 ),
                 if (missing.isNotEmpty) ...[
@@ -372,7 +389,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontWeight: FontWeight.w600)),
                             subtitle: Text(
-                              '${AppHelpers.formatDateTime(task.createdAt)} · ${task.running ? "执行中…" : "$done/${task.results.length} 完成"}',
+                              '${AppHelpers.formatDateTime(task.createdAt)} · ${task.running ? "执行中 $done/${task.results.length}" : "$done/${task.results.length} 完成"}',
                               style: const TextStyle(fontSize: 12),
                             ),
                             trailing: Icon(expanded

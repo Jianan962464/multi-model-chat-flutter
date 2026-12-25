@@ -17,7 +17,13 @@ class AppController extends ChangeNotifier {
   late MemberConfig host;
   late List<MemberConfig> members;
 
-  List<ChatMessage> groupMsgs = [];
+  List<GroupChat> groups = [];
+  String activeGroupId = '';
+  GroupChat get activeGroup =>
+      groups.firstWhere((g) => g.id == activeGroupId, orElse: () => groups.first);
+  /// 兼容旧调用：当前群聊的消息列表。
+  List<ChatMessage> get groupMsgs => activeGroup.msgs;
+  set groupMsgs(List<ChatMessage> v) => activeGroup.msgs = v;
   Map<String, List<ChatMessage>> dmMsgs = {};
   List<TaskArchive> tasks = [];
 
@@ -204,13 +210,23 @@ class AppController extends ChangeNotifier {
       }
     }
 
-    final gList = storage.getJsonList(StorageService.kGroupMsgs);
-    if (gList != null) {
-      groupMsgs = gList
-          .whereType<Map>()
-          .map((e) => ChatMessage.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
+    final groupsList = storage.getJsonList(StorageService.kGroups);
+    if (groupsList != null && groupsList.isNotEmpty) {
+      groups = groupsList.whereType<Map>()
+          .map((e) => GroupChat.fromJson(Map<String, dynamic>.from(e)))
+          .where((g) => g.id.isNotEmpty).toList();
     }
+    if (groups.isEmpty) {
+      // 迁移旧版单群聊记录为默认群
+      final gList = storage.getJsonList(StorageService.kGroupMsgs);
+      final legacy = gList == null ? <ChatMessage>[] : gList.whereType<Map>()
+          .map((e) => ChatMessage.fromJson(Map<String, dynamic>.from(e))).toList();
+      groups = [GroupChat(id: 'group_default', name: '群聊', msgs: legacy,
+          createdAt: DateTime.now().millisecondsSinceEpoch)];
+      _persistGroups();
+    }
+    final savedActive = storage.getJsonMap(StorageService.kActiveGroup)?['id'] as String?;
+    activeGroupId = groups.any((g) => g.id == savedActive) ? savedActive! : groups.first.id;
 
     final dMap = storage.getJsonMap(StorageService.kDmMsgs);
     if (dMap != null) {
@@ -272,8 +288,9 @@ class AppController extends ChangeNotifier {
         'members': members.map((e) => e.toJson()).toList(),
       });
 
-  Future<void> _persistGroup() => storage.setJson(
-      StorageService.kGroupMsgs, groupMsgs.map((e) => e.toJson()).toList());
+  Future<void> _persistGroups() => storage.setJson(
+      StorageService.kGroups, groups.map((e) => e.toJson()).toList());
+  Future<void> _persistGroup() => _persistGroups();
 
   Future<void> _persistDm() => storage.setJson(
         StorageService.kDmMsgs,
@@ -471,6 +488,8 @@ class AppController extends ChangeNotifier {
     final m = getEntity(id);
     if (m == null || m.isHost) return false;
     members.removeWhere((e) => e.id == id);
+    for (final g in groups) { g.memberIds.remove(id); }
+    _persistGroups();
     dmMsgs.remove(id);
     dispatchSelected.remove(id);
     dispatchRoles.remove(id);
@@ -582,9 +601,66 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  // 多群聊管理
+  List<MemberConfig> groupMembers([GroupChat? g]) {
+    final grp = g ?? activeGroup;
+    if (grp.memberIds.isEmpty) return enabledMembers;
+    return enabledMembers.where((m) => grp.memberIds.contains(m.id)).toList();
+  }
+
+  void setActiveGroup(String id) {
+    if (!groups.any((g) => g.id == id)) return;
+    activeGroupId = id;
+    storage.setJson(StorageService.kActiveGroup, {'id': id});
+    notifyListeners();
+  }
+
+  GroupChat createGroup(String name, List<String> memberIds) {
+    final g = GroupChat(
+      id: AppHelpers.genId('group'),
+      name: name.trim().isEmpty ? '新群聊' : name.trim(),
+      memberIds: List.of(memberIds),
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    groups.add(g);
+    activeGroupId = g.id;
+    storage.setJson(StorageService.kActiveGroup, {'id': g.id});
+    _persistGroups();
+    notifyListeners();
+    return g;
+  }
+
+  void renameGroup(String id, String name) {
+    final g = groups.where((e) => e.id == id).firstOrNull;
+    if (g == null || name.trim().isEmpty) return;
+    g.name = name.trim();
+    _persistGroups();
+    notifyListeners();
+  }
+
+  void setGroupMembers(String id, List<String> memberIds) {
+    final g = groups.where((e) => e.id == id).firstOrNull;
+    if (g == null) return;
+    g.memberIds = List.of(memberIds);
+    _persistGroups();
+    notifyListeners();
+  }
+
+  bool deleteGroup(String id) {
+    if (groups.length <= 1) return false;
+    groups.removeWhere((g) => g.id == id);
+    if (activeGroupId == id) {
+      activeGroupId = groups.first.id;
+      storage.setJson(StorageService.kActiveGroup, {'id': activeGroupId});
+    }
+    _persistGroups();
+    notifyListeners();
+    return true;
+  }
+
   // Group Chat logic
   List<MemberConfig> _parseMentions(String text) {
-    final candidates = [host, ...enabledMembers];
+    final candidates = [host, ...groupMembers()];
     final matched = <MemberConfig>[];
     for (final c in candidates) {
       final escaped = RegExp.escape(c.name);
@@ -628,7 +704,7 @@ class AppController extends ChangeNotifier {
 
   List<Map<String, dynamic>> _buildGroupContext(
       List<ChatMessage> history, MemberConfig target) {
-    final names = enabledMembers.map((e) => e.name).join('、');
+    final names = groupMembers().map((e) => e.name).join('、');
     final sys = target.isHost
         ? '你是主持人「${host.name}」，正在主持多模型群聊（成员：$names）。用简体中文简洁、中立、清晰地回答。'
         : '你是 ${target.name}，正在参加由「${host.name}」主持的多模型群聊（成员还有：$names）。请用简体中文直接、简洁、独立地回复用户。';
@@ -662,7 +738,7 @@ class AppController extends ChangeNotifier {
 
     final mentioned = _parseMentions(text);
     final isTargeted = mentioned.isNotEmpty;
-    final targets = isTargeted ? mentioned : enabledMembers;
+    final targets = isTargeted ? mentioned : groupMembers();
     if (targets.isEmpty) return;
 
     final userMsg = ChatMessage(
@@ -936,12 +1012,23 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  static const int maxConcurrentTasks = 5;
+  int get runningTaskCount => tasks.where((t) => t.running).length;
+  String lastDispatchError = '';
+
+  /// 派发任务：立即返回、后台并行执行，可连续派发多单（上限 maxConcurrentTasks 单同时跑）。
   Future<TaskArchive?> submitDispatch() async {
     final title = dispatchTitle.trim();
     final content = dispatchContent.trim();
     final selected =
         enabledMembers.where((m) => dispatchSelected[m.id] == true).toList();
     if (title.isEmpty || content.isEmpty || selected.isEmpty) return null;
+    if (runningTaskCount >= maxConcurrentTasks) {
+      lastDispatchError = '同时最多跑 $maxConcurrentTasks 单，等一单完成再派';
+      notifyListeners();
+      return null;
+    }
+    lastDispatchError = '';
 
     final task = TaskArchive(
       id: AppHelpers.genId('task'),
@@ -964,7 +1051,13 @@ class AppController extends ChangeNotifier {
     dispatchContent = '';
     _persistTasks();
     notifyListeners();
+    // 后台并行执行，不阻塞下一单派发
+    unawaited(_runTask(task, selected, title, content));
+    return task;
+  }
 
+  Future<void> _runTask(TaskArchive task, List<MemberConfig> selected,
+      String title, String content) async {
     await Future.wait(List.generate(selected.length, (i) async {
       final m = selected[i];
       final slot = task.results[i];
@@ -1043,7 +1136,6 @@ class AppController extends ChangeNotifier {
     task.running = false;
     _persistTasks();
     notifyListeners();
-    return task;
   }
 
   void deleteTask(String id) {
@@ -1053,7 +1145,7 @@ class AppController extends ChangeNotifier {
   }
 
   void clearAllChats() {
-    groupMsgs = [];
+    for (final g in groups) { g.msgs = []; }
     dmMsgs = {};
     _persistGroup();
     _persistDm();
@@ -1073,13 +1165,16 @@ class AppController extends ChangeNotifier {
       ..writeln('导出时间：${DateTime.now()}')
       ..writeln()
       ..writeln('## 群聊记录');
-    for (final m in groupMsgs) {
+    for (final g in groups) {
+      buf..writeln()..writeln('### 群聊：${g.name}');
+      for (final m in g.msgs) {
       buf
         ..writeln()
         ..writeln('**${m.senderName}** (${AppHelpers.formatDateTime(m.ts)}):')
         ..writeln(m.state == MsgState.done ? m.content : '（${m.error}）');
       for (final a in m.attachments) {
         buf.writeln('（附件：${a.name}）');
+      }
       }
     }
     for (final entry in dmMsgs.entries) {

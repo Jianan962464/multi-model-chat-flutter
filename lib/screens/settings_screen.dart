@@ -505,46 +505,125 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
+    Widget groupCard(List<Widget> children) => Container(
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF1E1F20) : Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+                color: scheme.outlineVariant.withValues(alpha: isDark ? 0.35 : 0.55),
+                width: 0.7),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: children),
+        );
+    Widget hairline({double indent = 58}) => Divider(
+        height: 0.7, thickness: 0.7, indent: indent,
+        color: scheme.outlineVariant.withValues(alpha: 0.5));
+    Widget sectionTitle(String t) => Padding(
+          padding: const EdgeInsets.fromLTRB(6, 26, 6, 10),
+          child: Text(t,
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.6,
+                  color: scheme.onSurfaceVariant)),
+        );
+    Widget iconTile(IconData icon, Color color) => Container(
+          width: 32, height: 32,
+          decoration: BoxDecoration(
+              color: color, borderRadius: BorderRadius.circular(9)),
+          child: Icon(icon, size: 18, color: Colors.white),
+        );
+    Widget navRow({
+      required Widget leading,
+      required String title,
+      String? subtitle,
+      Widget? trailing,
+      VoidCallback? onTap,
+      Color? titleColor,
+    }) =>
+        InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+            child: Row(children: [
+              leading,
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                            color: titleColor ?? scheme.onSurface)),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 12.5, color: scheme.onSurfaceVariant)),
+                    ],
+                  ],
+                ),
+              ),
+              if (trailing != null) trailing,
+            ]),
+          ),
+        );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('设置')),
       body: AnimatedBuilder(
         animation: c,
         builder: (context, _) {
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(14, 4, 14, 28),
-            children: [
-              // Top record actions
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => c.exportAllChats(),
-                      child: const Text('导出聊天记录'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFFDC2626),
-                      ),
-                      onPressed: _confirmClearAll,
-                      child: const Text('清空记录'),
-                    ),
-                  ),
-                ],
+          return CustomScrollView(
+            slivers: [
+              SliverAppBar.large(
+                title: const Text('设置',
+                    style: TextStyle(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.5)),
+                backgroundColor: theme.scaffoldBackgroundColor,
+                surfaceTintColor: Colors.transparent,
+                scrolledUnderElevation: 0,
               ),
-              const SectionLabel('外观'),
-
-              // Theme
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SegmentedButton<ThemeMode>(
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 36),
+                sliver: SliverList.list(children: [
+                  sectionTitle('数据'),
+                  groupCard([
+                    navRow(
+                      leading: iconTile(Icons.ios_share_rounded, const Color(0xFF0B57D0)),
+                      title: '导出聊天记录',
+                      subtitle: '全部群聊与单聊 · Markdown',
+                      trailing: Icon(Icons.chevron_right_rounded,
+                          size: 20, color: scheme.outline),
+                      onTap: () => c.exportAllChats(),
+                    ),
+                    hairline(),
+                    navRow(
+                      leading: iconTile(Icons.delete_sweep_outlined, const Color(0xFFDC2626)),
+                      title: '清空记录',
+                      subtitle: '保留 Key、成员与派活存档',
+                      titleColor: const Color(0xFFDC2626),
+                      trailing: Icon(Icons.chevron_right_rounded,
+                          size: 20, color: scheme.outline),
+                      onTap: _confirmClearAll,
+                    ),
+                  ]),
+                  sectionTitle('外观'),
+                  groupCard([
+                    Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: SegmentedButton<ThemeMode>(
                         showSelectedIcon: false,
                         segments: const [
                           ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto_outlined, size: 17), label: Text('跟随系统')),
@@ -554,406 +633,342 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         selected: {c.themeMode},
                         onSelectionChanged: (s) => c.setThemeMode(s.first),
                       ),
-                    ],
-                  ),
-                ),
-              ),
-              const SectionLabel('成员管理'),
-
-              // Section 1: Members Management
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _MemberRow(
-                        avatar: MemberAvatar(
-                            member: c.host, status: c.getEntityStatus('host'), size: 34),
-                        title: '主持汇总（${c.host.name}）',
-                        subtitle: '群发后自动总结 · ${c.host.model}',
-                        onSubtitleTap: () => _openModelSheet(c.host),
-                        value: c.hostSummaryEnabled,
-                        onChanged: c.setHostSummaryEnabled,
-                        onEdit: () => _openMemberEditor(existing: c.host),
-                      ),
-                      const Divider(height: 8),
-                      ...c.members.map((m) {
-                        final st = c.getEntityStatus(m.id);
-                        return Opacity(
-                          opacity: m.enabled ? 1.0 : 0.45,
-                          child: _MemberRow(
-                            avatar: MemberAvatar(member: m, status: st, size: 34),
-                            title: m.name,
-                            subtitle:
-                                '${m.providerLabel} · ${m.model} · ${st.label}',
-                            onSubtitleTap: () => _openModelSheet(m),
-                            value: m.enabled,
-                            onChanged: (v) => c.setMemberEnabled(m.id, v),
-                            onEdit: () => _openMemberEditor(existing: m),
-                            onDelete: () => _confirmDeleteMember(m),
-                          ),
-                        );
-                      }),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: () => _openMemberEditor(),
-                          icon: const Icon(Icons.person_add_alt_1_outlined,
-                              size: 18),
-                          label: const Text('添加成员'),
+                    ),
+                  ]),
+                  sectionTitle('成员管理'),
+                  groupCard([
+                    _MemberRow(
+                      avatar: MemberAvatar(member: c.host, status: c.getEntityStatus('host'), size: 36),
+                      title: '主持汇总（${c.host.name}）',
+                      subtitle: '群发后自动总结 · ${c.host.model}',
+                      onSubtitleTap: () => _openModelSheet(c.host),
+                      value: c.hostSummaryEnabled,
+                      onChanged: c.setHostSummaryEnabled,
+                      onEdit: () => _openMemberEditor(existing: c.host),
+                    ),
+                    for (final m in c.members) ...[
+                      hairline(indent: 66),
+                      Opacity(
+                        opacity: m.enabled ? 1.0 : 0.45,
+                        child: _MemberRow(
+                          avatar: MemberAvatar(member: m, status: c.getEntityStatus(m.id), size: 36),
+                          title: m.name,
+                          subtitle: '${m.providerLabel} · ${m.model} · ${c.getEntityStatus(m.id).label}',
+                          onSubtitleTap: () => _openModelSheet(m),
+                          value: m.enabled,
+                          onChanged: (v) => c.setMemberEnabled(m.id, v),
+                          onEdit: () => _openMemberEditor(existing: m),
+                          onDelete: () => _confirmDeleteMember(m),
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '内置成员可停用或删除（主持不可删）；自定义成员支持 AMD / OpenRouter 通道或任意 OpenAI 兼容接口。删除成员会同步清理其单聊记录。',
-                        style: TextStyle(
-                            fontSize: 11.5,
-                            height: 1.45,
-                            color: theme.colorScheme.onSurfaceVariant),
-                      ),
                     ],
+                    hairline(indent: 66),
+                    navRow(
+                      leading: iconTile(Icons.person_add_alt_1_outlined, const Color(0xFF16A34A)),
+                      title: '添加成员',
+                      subtitle: 'AMD / OpenRouter / 自定义接口',
+                      trailing: Icon(Icons.chevron_right_rounded,
+                          size: 20, color: scheme.outline),
+                      onTap: () => _openMemberEditor(),
+                    ),
+                  ]),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
+                    child: Text(
+                      '内置成员可停用或删除（主持不可删）；删除成员会同步清理其单聊记录与各群聊勾选。',
+                      style: TextStyle(
+                          fontSize: 12, height: 1.5, color: scheme.onSurfaceVariant),
+                    ),
                   ),
-                ),
-              ),
-              const SectionLabel('Key 与模型'),
-
-              // Section 2: Keys & Models
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ...c.providers.values.map((p) {
-                        final expanded = _expandedProviders.contains(p.id);
-                        final st = c.getProviderStatus(p.id);
-                        final hasKey = p.apiKey.trim().isNotEmpty;
-                        final editing = !hasKey || _editingKeys.contains(p.id);
-                        final revealed = _revealedKeys.contains(p.id);
-                        final testing = _testingProviders.contains(p.id);
-                        final fetching = _fetchingModels.contains(p.id);
-                        final onlineCount = c.fetchedModels[p.id]?.length ?? 0;
-                        final related = [
-                          if (c.host.providerId == p.id) c.host,
-                          ...c.members.where((m) => m.providerId == p.id),
-                        ];
-
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 10),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Column(
+                  sectionTitle('Key 与模型'),
+                  groupCard([
+                    for (var i = 0; i < c.providers.values.length; i++) ...[
+                      if (i > 0) hairline(indent: 66),
+                      _providerSection(c.providers.values.elementAt(i)),
+                    ],
+                  ]),
+                  sectionTitle('说明'),
+                  groupCard([
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Wrap(
+                            spacing: 14,
+                            runSpacing: 6,
                             children: [
-                              ListTile(
-                                leading: CircleAvatar(
-                                  backgroundColor: p.badgeColor,
-                                  radius: 16,
-                                  child: Text(p.shortName,
-                                      style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700)),
-                                ),
-                                title: Row(
-                                  children: [
-                                    Container(
-                                      width: 9,
-                                      height: 9,
-                                      decoration: BoxDecoration(
-                                        color: st.color,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(p.name,
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w600)),
-                                  ],
-                                ),
-                                subtitle: Text(related.isEmpty ? st.label : '${st.label} · ${related.first.model}',
-                                    style: const TextStyle(fontSize: 12)),
-                                trailing: Icon(expanded
-                                    ? Icons.expand_less_rounded
-                                    : Icons.expand_more_rounded),
-                                onTap: () => setState(() {
-                                  if (expanded) {
-                                    _expandedProviders.remove(p.id);
-                                  } else {
-                                    _expandedProviders.add(p.id);
-                                  }
-                                }),
-                              ),
-                              if (expanded)
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                                    children: [
-                                      OutlinedButton.icon(
-                                        onPressed: fetching
-                                            ? null
-                                            : () => _fetchModels(p.id),
-                                        icon: fetching
-                                            ? const SizedBox(
-                                                width: 16,
-                                                height: 16,
-                                                child: CircularProgressIndicator(
-                                                    strokeWidth: 2),
-                                              )
-                                            : const Icon(Icons.sync_rounded, size: 18),
-                                        label: Text(
-                                          fetching
-                                              ? '正在拉取模型列表…'
-                                              : (onlineCount > 0
-                                                  ? '在线刷新模型列表（已同步 $onlineCount 个）'
-                                                  : '在线拉取模型列表'),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      ...related.map((ent) => Padding(
-                                            padding: const EdgeInsets.only(bottom: 6),
-                                            child: OutlinedButton(
-                                              onPressed: () => _openModelSheet(ent),
-                                              child: Row(
-                                                mainAxisAlignment:
-                                                    MainAxisAlignment.spaceBetween,
-                                                children: [
-                                                  Text('${ent.name}${ent.isHost ? "（主持）" : ""}'),
-                                                  Flexible(
-                                                    child: Text(
-                                                      ent.model,
-                                                      overflow: TextOverflow.ellipsis,
-                                                      style: const TextStyle(
-                                                          fontFamily: 'monospace',
-                                                          fontSize: 12.5),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          )),
-                                      const SizedBox(height: 6),
-                                      if (editing) ...[
-                                        TextField(
-                                          controller: _keyCtrl(p.id),
-                                          decoration: InputDecoration(
-                                            labelText: 'API Key',
-                                            hintText: p.keyPlaceholder,
-                                            border: const OutlineInputBorder(),
-                                            isDense: true,
-                                          ),
-                                          onChanged: (_) => setState(() {}),
-                                        ),
-                                        Builder(builder: (_) {
-                                          final val = _keyCtrl(p.id).text.trim();
-                                          if (val.length < 4) {
-                                            return const SizedBox(height: 4);
-                                          }
-                                          return Padding(
-                                            padding: const EdgeInsets.only(top: 4),
-                                            child: Text(
-                                              '末 4 位预览：••••${val.substring(val.length - 4)}',
-                                              style: TextStyle(
-                                                  fontSize: 12,
-                                                  color: theme.hintColor),
-                                            ),
-                                          );
-                                        }),
-                                      ] else
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 10, vertical: 6),
-                                          decoration: BoxDecoration(
-                                            color: theme.colorScheme.surface,
-                                            borderRadius: BorderRadius.circular(8),
-                                            border: Border.all(
-                                                color: theme.dividerColor),
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  revealed
-                                                      ? p.apiKey
-                                                      : AppHelpers.maskKey(p.apiKey),
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                      fontFamily: 'monospace',
-                                                      fontSize: 13),
-                                                ),
-                                              ),
-                                              IconButton(
-                                                icon: Icon(revealed
-                                                    ? Icons.visibility_off_outlined
-                                                    : Icons.visibility_outlined),
-                                                onPressed: () => setState(() {
-                                                  if (revealed) {
-                                                    _revealedKeys.remove(p.id);
-                                                  } else {
-                                                    _revealedKeys.add(p.id);
-                                                  }
-                                                }),
-                                              ),
-                                              IconButton(
-                                                icon: const Icon(Icons.copy_rounded,
-                                                    size: 18),
-                                                onPressed: () {
-                                                  Clipboard.setData(
-                                                      ClipboardData(text: p.apiKey));
-                                                  ScaffoldMessenger.of(context)
-                                                      .showSnackBar(const SnackBar(
-                                                          content: Text('已复制 Key')));
-                                                },
-                                              ),
-                                              IconButton(
-                                                icon: const Icon(Icons.edit_outlined,
-                                                    size: 18),
-                                                onPressed: () => setState(() {
-                                                  _editingKeys.add(p.id);
-                                                  _keyCtrl(p.id).clear();
-                                                }),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      const SizedBox(height: 8),
-                                      TextField(
-                                        controller: _baseCtrl(p),
-                                        decoration: const InputDecoration(
-                                          labelText: 'Base URL（一般保持默认）',
-                                          border: OutlineInputBorder(),
-                                          isDense: true,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 10),
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: FilledButton(
-                                              onPressed: () {
-                                                c.saveProvider(
-                                                  p.id,
-                                                  newKey: editing
-                                                      ? _keyCtrl(p.id).text
-                                                      : null,
-                                                  newBaseUrl: _baseCtrl(p).text,
-                                                );
-                                                _editingKeys.remove(p.id);
-                                                _revealedKeys.remove(p.id);
-                                                _keyCtrl(p.id).clear();
-                                                ScaffoldMessenger.of(context)
-                                                    .showSnackBar(const SnackBar(
-                                                        content: Text('已保存')));
-                                              },
-                                              child: const Text('保存'),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: OutlinedButton(
-                                              onPressed: testing
-                                                  ? null
-                                                  : () async {
-                                                      setState(() =>
-                                                          _testingProviders.add(p.id));
-                                                      final err =
-                                                          await c.testProvider(p.id);
-                                                      if (mounted) {
-                                                        setState(() =>
-                                                            _testingProviders
-                                                                .remove(p.id));
-                                                        ScaffoldMessenger.of(context)
-                                                            .showSnackBar(SnackBar(
-                                                          content: Text(err == null
-                                                              ? '${p.name} 连接成功'
-                                                              : '测试失败：$err'),
-                                                        ));
-                                                      }
-                                                    },
-                                              child: Text(testing ? '测试中…' : '测试连接'),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          TextButton(
-                                            onPressed: () => launchUrl(
-                                              Uri.parse(p.keyLink),
-                                              mode: LaunchMode.externalApplication,
-                                            ),
-                                            child: const Text('拿 Key ↗',
-                                                style: TextStyle(fontSize: 12.5)),
-                                          ),
-                                          if (hasKey)
-                                            TextButton(
-                                              style: TextButton.styleFrom(
-                                                foregroundColor:
-                                                    const Color(0xFFDC2626),
-                                              ),
-                                              onPressed: () =>
-                                                  c.deleteProviderKey(p.id),
-                                              child: const Text('删除 Key',
-                                                  style: TextStyle(fontSize: 12.5)),
-                                            ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                              _LegendDot(MemberStatus.green, '成功'),
+                              _LegendDot(MemberStatus.yellow, '已填未测'),
+                              _LegendDot(MemberStatus.gray, '未填 Key'),
+                              _LegendDot(MemberStatus.red, '调用报错'),
                             ],
                           ),
-                        );
-                      }),
-                    ],
-                  ),
-                ),
-              ),
-              const SectionLabel('说明'),
-
-              // Section 3: Info
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Wrap(
-                        spacing: 14,
-                        runSpacing: 6,
-                        children: [
-                          _LegendDot(MemberStatus.green, '成功'),
-                          _LegendDot(MemberStatus.yellow, '已填未测'),
-                          _LegendDot(MemberStatus.gray, '未填 Key'),
-                          _LegendDot(MemberStatus.red, '调用报错'),
+                          const SizedBox(height: 12),
+                          Text(
+                            'AMD Token Factory：共用一把 rc- Key，新用户活动期每日 5 pts（北京时间 0 点重置，活动期至 2027-01-07，仅限个人试用/开发）。\n'
+                            'OpenRouter：openrouter/free 为免费随机路由，偶有空回复或波动属正常。\n'
+                            'Key 安全提醒：所有 Key 仅存本机存储，请勿分享含完整 Key 的截图。',
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                height: 1.6,
+                                color: scheme.onSurfaceVariant),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      const Text(
-                        'AMD Token Factory：共用一把 rc- Key，新用户活动期每日 5 pts（北京时间 0 点重置，活动期至 2027-01-07，仅限个人试用/开发）。\n'
-                        'OpenRouter：openrouter/free 为免费随机路由，偶有空回复或波动属正常。\n'
-                        'Key 安全提醒：所有 Key 仅存本机存储，请勿分享含完整 Key 的截图。',
-                        style: TextStyle(fontSize: 12.5, height: 1.55),
-                      ),
-                      const SizedBox(height: 10),
-                      Center(
-                        child: Text('版本 v1.5.0 · UI 高级化 · 固定签名可覆盖安装 · 2026-12-26',
-                            style: TextStyle(fontSize: 12, color: theme.hintColor)),
-                      ),
-                    ],
+                    ),
+                  ]),
+                  const SizedBox(height: 22),
+                  Center(
+                    child: Text('多模型群聊 · v1.6.0',
+                        style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.onSurfaceVariant)),
                   ),
-                ),
+                  const SizedBox(height: 4),
+                  Center(
+                    child: Text('设置精致化 · 多群聊 · 派活多单并行 · 固定签名可覆盖安装',
+                        style: TextStyle(fontSize: 11.5, color: theme.hintColor)),
+                  ),
+                ]),
               ),
             ],
           );
         },
       ),
+    );
+  }
+
+  Widget _providerSection(ProviderConfig p) {
+    final c = widget.controller;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final expanded = _expandedProviders.contains(p.id);
+    final st = c.getProviderStatus(p.id);
+    final hasKey = p.apiKey.trim().isNotEmpty;
+    final editing = !hasKey || _editingKeys.contains(p.id);
+    final revealed = _revealedKeys.contains(p.id);
+    final testing = _testingProviders.contains(p.id);
+    final fetching = _fetchingModels.contains(p.id);
+    final onlineCount = c.fetchedModels[p.id]?.length ?? 0;
+    final related = [
+      if (c.host.providerId == p.id) c.host,
+      ...c.members.where((m) => m.providerId == p.id),
+    ];
+    return Column(
+      children: [
+        InkWell(
+          onTap: () => setState(() {
+            if (expanded) {
+              _expandedProviders.remove(p.id);
+            } else {
+              _expandedProviders.add(p.id);
+            }
+          }),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+            child: Row(children: [
+              Container(
+                width: 36, height: 36,
+                decoration: BoxDecoration(
+                    color: p.badgeColor,
+                    borderRadius: BorderRadius.circular(10)),
+                alignment: Alignment.center,
+                child: Text(p.shortName,
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700)),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Container(
+                        width: 8, height: 8,
+                        decoration: BoxDecoration(color: st.color, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 7),
+                      Text(p.name,
+                          style: const TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w600)),
+                    ]),
+                    const SizedBox(height: 2),
+                    Text(
+                      related.isEmpty ? st.label : '${st.label} · ${related.first.model}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              AnimatedRotation(
+                turns: expanded ? 0.5 : 0,
+                duration: const Duration(milliseconds: 200),
+                child: Icon(Icons.expand_more_rounded, color: scheme.outline),
+              ),
+            ]),
+          ),
+        ),
+        if (expanded)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: fetching ? null : () => _fetchModels(p.id),
+                  icon: fetching
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.sync_rounded, size: 18),
+                  label: Text(fetching
+                      ? '正在拉取模型列表…'
+                      : (onlineCount > 0
+                          ? '在线刷新模型列表（已同步 $onlineCount 个）'
+                          : '在线拉取模型列表')),
+                ),
+                const SizedBox(height: 8),
+                ...related.map((ent) => Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: OutlinedButton(
+                        onPressed: () => _openModelSheet(ent),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('${ent.name}${ent.isHost ? "（主持）" : ""}'),
+                            Flexible(
+                              child: Text(ent.model,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12.5)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )),
+                const SizedBox(height: 6),
+                if (editing) ...[
+                  TextField(
+                    controller: _keyCtrl(p.id),
+                    decoration: InputDecoration(
+                      labelText: 'API Key',
+                      hintText: p.keyPlaceholder,
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  Builder(builder: (_) {
+                    final val = _keyCtrl(p.id).text.trim();
+                    if (val.length < 4) return const SizedBox(height: 4);
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text('末 4 位预览：••••${val.substring(val.length - 4)}',
+                          style: TextStyle(fontSize: 12, color: theme.hintColor)),
+                    );
+                  }),
+                ] else
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(children: [
+                      Expanded(
+                        child: Text(
+                          revealed ? p.apiKey : AppHelpers.maskKey(p.apiKey),
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                        ),
+                      ),
+                      IconButton(
+                        icon: Icon(revealed ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                        onPressed: () => setState(() {
+                          if (revealed) { _revealedKeys.remove(p.id); } else { _revealedKeys.add(p.id); }
+                        }),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.copy_rounded, size: 18),
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: p.apiKey));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('已复制 Key')));
+                        },
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        onPressed: () => setState(() {
+                          _editingKeys.add(p.id);
+                          _keyCtrl(p.id).clear();
+                        }),
+                      ),
+                    ]),
+                  ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _baseCtrl(p),
+                  decoration: const InputDecoration(labelText: 'Base URL（一般保持默认）'),
+                ),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () {
+                        c.saveProvider(p.id,
+                            newKey: editing ? _keyCtrl(p.id).text : null,
+                            newBaseUrl: _baseCtrl(p).text);
+                        _editingKeys.remove(p.id);
+                        _revealedKeys.remove(p.id);
+                        _keyCtrl(p.id).clear();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('已保存')));
+                      },
+                      child: const Text('保存'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: testing
+                          ? null
+                          : () async {
+                              setState(() => _testingProviders.add(p.id));
+                              final err = await c.testProvider(p.id);
+                              if (mounted) {
+                                setState(() => _testingProviders.remove(p.id));
+                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                  content: Text(err == null
+                                      ? '${p.name} 连接成功'
+                                      : '测试失败：$err'),
+                                ));
+                              }
+                            },
+                      child: Text(testing ? '测试中…' : '测试连接'),
+                    ),
+                  ),
+                ]),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TextButton(
+                      onPressed: () => launchUrl(Uri.parse(p.keyLink),
+                          mode: LaunchMode.externalApplication),
+                      child: const Text('拿 Key ↗', style: TextStyle(fontSize: 12.5)),
+                    ),
+                    if (hasKey)
+                      TextButton(
+                        style: TextButton.styleFrom(foregroundColor: const Color(0xFFDC2626)),
+                        onPressed: () => c.deleteProviderKey(p.id),
+                        child: const Text('删除 Key', style: TextStyle(fontSize: 12.5)),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
@@ -1006,7 +1021,7 @@ class _MemberRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
       child: Row(
         children: [
           avatar,

@@ -87,7 +87,7 @@ class _GroupChatViewState extends State<GroupChatView> {
 
     final start = (all.length - _visibleCount).clamp(0, all.length);
     final slice = all.sublist(start);
-    final mentionList = [c.host, ...c.enabledMembers];
+    final mentionList = [c.host, ...c.groupMembers()];
 
     return Column(
       children: [

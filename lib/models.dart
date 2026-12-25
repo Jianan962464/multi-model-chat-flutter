@@ -239,6 +239,30 @@ class ChatMessage {
       );
 }
 
+/// 一个群聊：独立名称、成员勾选与消息记录。memberIds 为空 = 全部启用成员。
+class GroupChat {
+  final String id;
+  String name;
+  List<String> memberIds;
+  List<ChatMessage> msgs;
+  final int createdAt;
+  GroupChat({required this.id, required this.name, List<String>? memberIds,
+      List<ChatMessage>? msgs, required this.createdAt})
+      : memberIds = memberIds ?? [], msgs = msgs ?? [];
+  Map<String, dynamic> toJson() => {
+        'id': id, 'name': name, 'memberIds': memberIds, 'createdAt': createdAt,
+        'msgs': msgs.map((e) => e.toJson()).toList(),
+      };
+  factory GroupChat.fromJson(Map<String, dynamic> j) => GroupChat(
+        id: j['id'] as String? ?? '',
+        name: j['name'] as String? ?? '群聊',
+        memberIds: (j['memberIds'] as List? ?? []).map((e) => e.toString()).toList(),
+        createdAt: (j['createdAt'] as num?)?.toInt() ?? 0,
+        msgs: (j['msgs'] as List? ?? []).whereType<Map>()
+            .map((e) => ChatMessage.fromJson(Map<String, dynamic>.from(e))).toList(),
+      );
+}
+
 class TaskResultItem {
   final String memberId;
   final String memberName;

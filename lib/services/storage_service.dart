@@ -5,6 +5,8 @@ class StorageService {
   static const String kConfig = 'mmchat_config_v1';
   static const String kGroupMsgs = 'mmchat_group_msgs_v1';
   static const String kDmMsgs = 'mmchat_dm_msgs_v1';
+  static const String kGroups = 'mmchat_groups_v1';
+  static const String kActiveGroup = 'mmchat_active_group_v1';
   static const String kTasks = 'mmchat_tasks_v1';
   static const String kStats = 'mmchat_stats_v1';
   static const String kStatus = 'mmchat_status_v1';
