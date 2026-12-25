@@ -130,7 +130,7 @@ class ApiService {
     required String apiKey,
     required String model,
     required String providerId,
-    required List<Map<String, String>> messages,
+    required List<Map<String, dynamic>> messages,
     Duration timeout = defaultTimeout,
   }) async {
     final key = apiKey.trim();
@@ -183,6 +183,20 @@ class ApiService {
         }
         if (res.statusCode == 404) {
           throw ApiException('模型不存在或已下线（HTTP 404）：$model，请在设置重新选择${detail.isNotEmpty ? '：$detail' : ''}');
+        }
+        final lowerDetail = detail.toLowerCase();
+        final sentImage = messages.any((m) =>
+            m['content'] is List &&
+            (m['content'] as List).any((p) =>
+                p is Map && p['type'] == 'image_url'));
+        if (sentImage &&
+            (res.statusCode == 400 || res.statusCode == 415 || res.statusCode == 422) &&
+            (lowerDetail.contains('image') ||
+                lowerDetail.contains('vision') ||
+                lowerDetail.contains('multimodal') ||
+                lowerDetail.contains('modalit'))) {
+          throw ApiException(
+              '该模型不支持图片输入（HTTP ${res.statusCode}），请换多模态模型或去掉图片再发${detail.isNotEmpty ? '：$detail' : ''}');
         }
         if (res.statusCode == 429) {
           throw ApiException('限流 / 额度不足（HTTP 429）${detail.isNotEmpty ? '：$detail' : ''}');

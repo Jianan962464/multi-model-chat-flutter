@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../app_controller.dart';
+import '../models.dart';
+import '../widgets/attachment_bar.dart';
 import '../widgets/chat_bubble.dart';
 import '../widgets/ui_bits.dart';
 
@@ -17,6 +19,7 @@ class _GroupChatViewState extends State<GroupChatView> {
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _inputController = TextEditingController();
   int _lastMsgCount = 0;
+  List<ChatAttachment> _pending = [];
 
   bool _isNearBottom() {
     if (!_scrollController.hasClients) return true;
@@ -47,11 +50,20 @@ class _GroupChatViewState extends State<GroupChatView> {
     }
   }
 
+  Future<void> _attach() async {
+    final picked = await pickAttachments(context);
+    if (picked.isEmpty || !mounted) return;
+    setState(() => _pending = [..._pending, ...picked].take(6).toList());
+  }
+
   Future<void> _send() async {
     final text = _inputController.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty && _pending.isEmpty) return;
+    final attachments = _pending;
     _inputController.clear();
-    await widget.controller.sendGroupMessage(text);
+    setState(() => _pending = []);
+    await widget.controller
+        .sendGroupMessage(text, attachments: attachments);
     if (_isNearBottom()) _scrollToBottom();
   }
 
@@ -146,6 +158,10 @@ class _GroupChatViewState extends State<GroupChatView> {
         ComposerShell(
           child: Column(
             children: [
+              PendingAttachmentsRow(
+                attachments: _pending,
+                onRemove: (i) => setState(() => _pending.removeAt(i)),
+              ),
               SizedBox(
                 height: 34,
                 child: ListView.separated(
@@ -171,6 +187,7 @@ class _GroupChatViewState extends State<GroupChatView> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
+                  AttachButton(onPressed: _attach),
                   Expanded(
                     child: TextField(
                       controller: _inputController,

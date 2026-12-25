@@ -147,6 +147,41 @@ class MemberConfig {
 
 enum MsgState { pending, done, error }
 
+/// 消息附件：图片（base64）或文本文件（内容附带）。
+class ChatAttachment {
+  final String name;
+  final String mime;
+  final bool isImage;
+  final String dataBase64; // 图片 base64（不含 data: 前缀）
+  final String textContent; // 文本文件内容（已截断）
+
+  const ChatAttachment({
+    required this.name,
+    required this.mime,
+    required this.isImage,
+    this.dataBase64 = '',
+    this.textContent = '',
+  });
+
+  String get dataUrl => 'data:$mime;base64,$dataBase64';
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'mime': mime,
+        'isImage': isImage,
+        'dataBase64': dataBase64,
+        'textContent': textContent,
+      };
+
+  factory ChatAttachment.fromJson(Map<String, dynamic> j) => ChatAttachment(
+        name: j['name'] as String? ?? '附件',
+        mime: j['mime'] as String? ?? 'application/octet-stream',
+        isImage: j['isImage'] == true,
+        dataBase64: j['dataBase64'] as String? ?? '',
+        textContent: j['textContent'] as String? ?? '',
+      );
+}
+
 class ChatMessage {
   final String id;
   final String role; // 'user' | 'assistant'
@@ -156,6 +191,7 @@ class ChatMessage {
   MsgState state;
   String error;
   int ts;
+  List<ChatAttachment> attachments;
 
   ChatMessage({
     required this.id,
@@ -166,6 +202,7 @@ class ChatMessage {
     this.state = MsgState.done,
     this.error = '',
     required this.ts,
+    this.attachments = const [],
   });
 
   Map<String, dynamic> toJson() => {
@@ -177,6 +214,7 @@ class ChatMessage {
         'state': state.name,
         'error': error,
         'ts': ts,
+        'attachments': attachments.map((e) => e.toJson()).toList(),
       };
 
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
@@ -191,6 +229,13 @@ class ChatMessage {
         ),
         error: j['error'] as String? ?? '',
         ts: (j['ts'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
+        attachments: (j['attachments'] is List)
+            ? (j['attachments'] as List)
+                .whereType<Map>()
+                .map((e) =>
+                    ChatAttachment.fromJson(Map<String, dynamic>.from(e)))
+                .toList()
+            : const [],
       );
 }
 

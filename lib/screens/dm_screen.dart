@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../app_controller.dart';
+import '../models.dart';
+import '../widgets/attachment_bar.dart';
 import '../widgets/chat_bubble.dart';
 import '../widgets/ui_bits.dart';
 
@@ -17,6 +19,7 @@ class DmView extends StatefulWidget {
 class _DmViewState extends State<DmView> {
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  List<ChatAttachment> _pending = [];
 
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -30,12 +33,21 @@ class _DmViewState extends State<DmView> {
     });
   }
 
+  Future<void> _attach() async {
+    final picked = await pickAttachments(context);
+    if (picked.isEmpty || !mounted) return;
+    setState(() => _pending = [..._pending, ...picked].take(6).toList());
+  }
+
   Future<void> _send() async {
     final text = _inputController.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty && _pending.isEmpty) return;
+    final attachments = _pending;
     _inputController.clear();
+    setState(() => _pending = []);
     _scrollToBottom();
-    await widget.controller.sendDmMessage(widget.memberId, text);
+    await widget.controller
+        .sendDmMessage(widget.memberId, text, attachments: attachments);
     _scrollToBottom();
   }
 
@@ -97,10 +109,18 @@ class _DmViewState extends State<DmView> {
                 ),
         ),
         ComposerShell(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
+              PendingAttachmentsRow(
+                attachments: _pending,
+                onRemove: (i) => setState(() => _pending.removeAt(i)),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  AttachButton(onPressed: _attach),
+                  Expanded(
                 child: TextField(
                   controller: _inputController,
                   minLines: 1,
@@ -119,8 +139,10 @@ class _DmViewState extends State<DmView> {
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
-              SendButton(onPressed: _send),
+                  const SizedBox(width: 6),
+                  SendButton(onPressed: _send),
+                ],
+              ),
             ],
           ),
         ),

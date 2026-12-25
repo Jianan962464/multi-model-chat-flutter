@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
@@ -106,6 +108,80 @@ class ChatBubble extends StatelessWidget {
       accent = sender?.color;
     }
 
+    Widget attachmentsWidget() {
+      if (message.attachments.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: EdgeInsets.only(
+            bottom: message.content.trim().isEmpty ? 0 : 8),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final a in message.attachments)
+              if (a.isImage)
+                InkWell(
+                  onTap: () => showDialog<void>(
+                    context: context,
+                    builder: (ctx) => Dialog(
+                      insetPadding: const EdgeInsets.all(16),
+                      child: InteractiveViewer(
+                        child: Image.memory(base64Decode(a.dataBase64),
+                            fit: BoxFit.contain),
+                      ),
+                    ),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.memory(
+                      base64Decode(a.dataBase64),
+                      width: 180,
+                      height: 180,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const SizedBox(
+                        width: 120,
+                        height: 80,
+                        child: Icon(Icons.broken_image_outlined),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: (isUser
+                            ? scheme.onPrimary
+                            : scheme.surfaceContainerLow)
+                        .withValues(alpha: isUser ? 0.18 : 1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.description_outlined,
+                          size: 18,
+                          color: isUser
+                              ? scheme.onPrimary
+                              : scheme.onSurfaceVariant),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          a.name,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: isUser ? scheme.onPrimary : null,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+          ],
+        ),
+      );
+    }
+
     final contentWidget = () {
       if (message.state == MsgState.pending) {
         return Padding(
@@ -135,9 +211,18 @@ class ChatBubble extends StatelessWidget {
         );
       }
       if (isUser) {
-        return SelectableText(
-          message.content,
-          style: TextStyle(color: scheme.onPrimary, fontSize: 14.5, height: 1.5),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            attachmentsWidget(),
+            if (message.content.trim().isNotEmpty)
+              SelectableText(
+                message.content,
+                style:
+                    TextStyle(color: scheme.onPrimary, fontSize: 14.5, height: 1.5),
+              ),
+          ],
         );
       }
       return MarkdownBody(

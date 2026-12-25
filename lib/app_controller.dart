@@ -598,7 +598,35 @@ class AppController extends ChangeNotifier {
     return matched;
   }
 
-  List<Map<String, String>> _buildGroupContext(
+  /// 组装一条用户消息的 API content：文本 + 文本文件内容 + 图片（vision 格式）。
+  /// 历史图片默认只发占位说明，避免每轮重复上传大图耗额度；最新一条发原图。
+  dynamic _apiUserContent(ChatMessage m, {required bool includeImages}) {
+    final buf = StringBuffer(m.content);
+    for (final a in m.attachments.where((e) => !e.isImage)) {
+      buf.write('\n\n【附件文件：${a.name}】\n${a.textContent}');
+    }
+    final images = m.attachments.where((e) => e.isImage).toList();
+    if (images.isEmpty) return buf.toString();
+    if (!includeImages) {
+      for (final a in images) {
+        buf.write('\n【图片附件：${a.name}（历史图片，未重复发送）】');
+      }
+      return buf.toString();
+    }
+    return [
+      {
+        'type': 'text',
+        'text': buf.toString().trim().isEmpty ? '请看这张图片。' : buf.toString(),
+      },
+      for (final a in images)
+        {
+          'type': 'image_url',
+          'image_url': {'url': a.dataUrl},
+        },
+    ];
+  }
+
+  List<Map<String, dynamic>> _buildGroupContext(
       List<ChatMessage> history, MemberConfig target) {
     final names = enabledMembers.map((e) => e.name).join('、');
     final sys = target.isHost
@@ -608,12 +636,16 @@ class AppController extends ChangeNotifier {
     final recent = history.where((m) => m.state == MsgState.done).toList();
     final slice = recent.length > 20 ? recent.sublist(recent.length - 20) : recent;
 
-    final out = <Map<String, String>>[
+    final out = <Map<String, dynamic>>[
       {'role': 'system', 'content': sys}
     ];
-    for (final m in slice) {
+    for (var i = 0; i < slice.length; i++) {
+      final m = slice[i];
       if (m.role == 'user') {
-        out.add({'role': 'user', 'content': m.content});
+        out.add({
+          'role': 'user',
+          'content': _apiUserContent(m, includeImages: i == slice.length - 1),
+        });
       } else if (m.senderId == target.id) {
         out.add({'role': 'assistant', 'content': m.content});
       } else {
@@ -623,9 +655,10 @@ class AppController extends ChangeNotifier {
     return out;
   }
 
-  Future<void> sendGroupMessage(String rawText) async {
+  Future<void> sendGroupMessage(String rawText,
+      {List<ChatAttachment> attachments = const []}) async {
     final text = rawText.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty && attachments.isEmpty) return;
 
     final mentioned = _parseMentions(text);
     final isTargeted = mentioned.isNotEmpty;
@@ -639,6 +672,7 @@ class AppController extends ChangeNotifier {
       senderName: '我',
       content: text,
       ts: DateTime.now().millisecondsSinceEpoch,
+      attachments: attachments,
     );
     final snapshot = [...groupMsgs, userMsg];
     groupMsgs.add(userMsg);
@@ -784,24 +818,29 @@ class AppController extends ChangeNotifier {
   // DM Logic
   List<ChatMessage> getDmList(String memberId) => dmMsgs[memberId] ?? [];
 
-  List<Map<String, String>> _buildDmContext(
+  List<Map<String, dynamic>> _buildDmContext(
       List<ChatMessage> history, MemberConfig m) {
     final sys = '你是 ${m.name}，正在与用户进行一对一单独对话。请用简体中文清晰、准确地回复。';
     final recent = history.where((e) => e.state == MsgState.done).toList();
     final slice = recent.length > 20 ? recent.sublist(recent.length - 20) : recent;
     return [
       {'role': 'system', 'content': sys},
-      ...slice.map((e) => {
-            'role': e.role == 'user' ? 'user' : 'assistant',
-            'content': e.content,
-          })
+      for (var i = 0; i < slice.length; i++)
+        {
+          'role': slice[i].role == 'user' ? 'user' : 'assistant',
+          'content': slice[i].role == 'user'
+              ? _apiUserContent(slice[i],
+                  includeImages: i == slice.length - 1)
+              : slice[i].content,
+        },
     ];
   }
 
-  Future<void> sendDmMessage(String memberId, String rawText) async {
+  Future<void> sendDmMessage(String memberId, String rawText,
+      {List<ChatAttachment> attachments = const []}) async {
     final text = rawText.trim();
     final m = getEntity(memberId);
-    if (text.isEmpty || m == null) return;
+    if ((text.isEmpty && attachments.isEmpty) || m == null) return;
 
     final list = dmMsgs.putIfAbsent(memberId, () => []);
     final userMsg = ChatMessage(
@@ -811,6 +850,7 @@ class AppController extends ChangeNotifier {
       senderName: '我',
       content: text,
       ts: DateTime.now().millisecondsSinceEpoch,
+      attachments: attachments,
     );
     final snapshot = [...list, userMsg];
     final pMsg = ChatMessage(
@@ -1038,6 +1078,9 @@ class AppController extends ChangeNotifier {
         ..writeln()
         ..writeln('**${m.senderName}** (${AppHelpers.formatDateTime(m.ts)}):')
         ..writeln(m.state == MsgState.done ? m.content : '（${m.error}）');
+      for (final a in m.attachments) {
+        buf.writeln('（附件：${a.name}）');
+      }
     }
     for (final entry in dmMsgs.entries) {
       if (entry.value.isEmpty) continue;
