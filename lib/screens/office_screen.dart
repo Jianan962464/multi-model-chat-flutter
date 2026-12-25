@@ -1,0 +1,530 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
+import '../app_controller.dart';
+import '../models.dart';
+import '../widgets/chat_bubble.dart';
+
+class OfficeScreen extends StatefulWidget {
+  final AppController controller;
+  final ValueChanged<MemberConfig> onOpenDm;
+
+  const OfficeScreen({
+    super.key,
+    required this.controller,
+    required this.onOpenDm,
+  });
+
+  @override
+  State<OfficeScreen> createState() => _OfficeScreenState();
+}
+
+class _OfficeScreenState extends State<OfficeScreen> {
+  final TextEditingController _titleCtrl = TextEditingController();
+  final TextEditingController _contentCtrl = TextEditingController();
+  final Set<String> _expandedTaskIds = {};
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _contentCtrl.dispose();
+    super.dispose();
+  }
+
+  void _openRoleSheet(MemberConfig member) {
+    final c = widget.controller;
+    final current = c.dispatchRoles[member.id] ?? kRolePresets.first.name;
+    final customCtrl = TextEditingController(
+      text: kRolePresets.any((r) => r.name == current) ? '' : current,
+    );
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              MediaQuery.of(ctx).viewInsets.bottom + 16,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '为 ${member.name} 选择角色视角',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 10),
+                ...kRolePresets.map((p) {
+                  final selected = current == p.name;
+                  return ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                        color: selected
+                            ? Theme.of(ctx).colorScheme.primary
+                            : Colors.transparent,
+                      ),
+                    ),
+                    title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: Text(p.desc, style: const TextStyle(fontSize: 12)),
+                    trailing: selected
+                        ? Icon(Icons.check_rounded,
+                            color: Theme.of(ctx).colorScheme.primary)
+                        : null,
+                    onTap: () {
+                      c.setDispatchRole(member.id, p.name);
+                      Navigator.pop(ctx);
+                    },
+                  );
+                }),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: customCtrl,
+                        decoration: const InputDecoration(
+                          labelText: '自定义角色',
+                          hintText: '例如：财务审计 / 产品经理',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      height: 44,
+                      child: FilledButton(
+                        onPressed: () {
+                          final v = customCtrl.text.trim();
+                          if (v.isEmpty) return;
+                          c.setDispatchRole(member.id, v);
+                          Navigator.pop(ctx);
+                        },
+                        child: const Text('确定'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _submit() async {
+    final task = await widget.controller.submitDispatch();
+    if (task != null) {
+      _titleCtrl.clear();
+      _contentCtrl.clear();
+      setState(() => _expandedTaskIds.add(task.id));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+    final theme = Theme.of(context);
+    final stations = [c.host, ...c.enabledMembers];
+    final selected = c.enabledMembers
+        .where((m) => c.dispatchSelected[m.id] == true)
+        .toList();
+    final amdCount = selected.where((m) => m.providerId == 'amd').length;
+
+    final missing = <String>[];
+    if (c.dispatchTitle.trim().isEmpty) missing.add('任务标题');
+    if (c.dispatchContent.trim().isEmpty) missing.add('任务内容');
+    if (selected.isEmpty) missing.add('至少 1 位执行成员');
+
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        // Overview stations
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('办公室总览',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 10),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    childAspectRatio: 1.75,
+                  ),
+                  itemCount: stations.length,
+                  itemBuilder: (context, i) {
+                    final m = stations[i];
+                    final st = c.getStat(m.id);
+                    return InkWell(
+                      onTap: () => widget.onOpenDm(m),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: theme.scaffoldBackgroundColor,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                MemberAvatar(
+                                  member: m,
+                                  status: c.getEntityStatus(m.id),
+                                  size: 28,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(m.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 13.5)),
+                                      Text(m.model,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                              fontSize: 10.5,
+                                              color: theme.hintColor)),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text('今日 ${st.count} 次',
+                                    style: const TextStyle(fontSize: 11.5)),
+                                Text(AppHelpers.formatTime(st.lastAt),
+                                    style: TextStyle(
+                                        fontSize: 11.5, color: theme.hintColor)),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Dispatch Panel
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('派活面板',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _titleCtrl,
+                  onChanged: (v) => c.updateDispatchDraft(title: v),
+                  decoration: const InputDecoration(
+                    labelText: '任务标题',
+                    hintText: '例如：评估某方案的成本与风险',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _contentCtrl,
+                  minLines: 3,
+                  maxLines: 6,
+                  onChanged: (v) => c.updateDispatchDraft(content: v),
+                  decoration: const InputDecoration(
+                    labelText: '任务内容',
+                    hintText: '成员只看得到这单任务，关键背景要写全。',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text('执行成员与角色视角',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                ...c.enabledMembers.map((m) {
+                  final checked = c.dispatchSelected[m.id] == true;
+                  final role = c.dispatchRoles[m.id] ?? kRolePresets.first.name;
+                  return Opacity(
+                    opacity: checked ? 1.0 : 0.45,
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: theme.scaffoldBackgroundColor,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
+                          Checkbox(
+                            value: checked,
+                            onChanged: (_) => c.toggleDispatchMember(m.id),
+                          ),
+                          MemberAvatar(member: m, status: c.getEntityStatus(m.id), size: 28),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(m.name,
+                                style: const TextStyle(fontWeight: FontWeight.w600)),
+                          ),
+                          OutlinedButton(
+                            onPressed: checked ? () => _openRoleSheet(m) : null,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(44, 40),
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                            ),
+                            child: Text('$role ▾', style: const TextStyle(fontSize: 12.5)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+                Text(
+                  '本次调用 ${selected.length} 位 · 其中 $amdCount 位走 AMD 通道（AMD 每日 5 pts，主持汇总另计 1 次）',
+                  style: TextStyle(fontSize: 12, color: theme.hintColor),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: FilledButton(
+                    onPressed: missing.isEmpty ? _submit : null,
+                    child: Text('派活给 ${selected.length} 位'),
+                  ),
+                ),
+                if (missing.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    '还差：${missing.join('、')}',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626)),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Task Archive
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('任务记录',
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                    Text('${c.tasks.length} 条',
+                        style: TextStyle(fontSize: 12, color: theme.hintColor)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (c.tasks.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Center(
+                      child: Text('还没有派活存档。',
+                          style: TextStyle(color: theme.hintColor)),
+                    ),
+                  )
+                else
+                  ...c.tasks.map((task) {
+                    final expanded = _expandedTaskIds.contains(task.id);
+                    final done =
+                        task.results.where((r) => r.state == MsgState.done).length;
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      elevation: 0,
+                      color: theme.scaffoldBackgroundColor,
+                      child: Column(
+                        children: [
+                          ListTile(
+                            title: Text(task.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w600)),
+                            subtitle: Text(
+                              '${AppHelpers.formatDateTime(task.createdAt)} · ${task.running ? "执行中…" : "$done/${task.results.length} 完成"}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            trailing: Icon(expanded
+                                ? Icons.expand_less_rounded
+                                : Icons.expand_more_rounded),
+                            onTap: () => setState(() {
+                              if (expanded) {
+                                _expandedTaskIds.remove(task.id);
+                              } else {
+                                _expandedTaskIds.add(task.id);
+                              }
+                            }),
+                          ),
+                          if (expanded)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _TaskBlock(
+                                    title: '任务内容',
+                                    content: task.content,
+                                    isPlain: true,
+                                  ),
+                                  if (task.hostSummary != null)
+                                    _TaskBlock(
+                                      title: '主持汇总裁定 · ${c.host.name}',
+                                      content: task.hostSummary!.content,
+                                      error: task.hostSummary!.error,
+                                      state: task.hostSummary!.state,
+                                      highlight: true,
+                                    ),
+                                  ...task.results.map(
+                                    (r) => _TaskBlock(
+                                      title: '${r.memberName} · ${r.role}',
+                                      content: r.content,
+                                      error: r.error,
+                                      state: r.state,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          onPressed: () => c.exportTask(task),
+                                          child: const Text('导出整轮 Markdown'),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      TextButton(
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: const Color(0xFFDC2626),
+                                        ),
+                                        onPressed: () => c.deleteTask(task.id),
+                                        child: const Text('删除'),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TaskBlock extends StatelessWidget {
+  final String title;
+  final String content;
+  final String error;
+  final MsgState state;
+  final bool highlight;
+  final bool isPlain;
+
+  const _TaskBlock({
+    required this.title,
+    required this.content,
+    this.error = '',
+    this.state = MsgState.done,
+    this.highlight = false,
+    this.isPlain = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: highlight
+            ? (isDark ? const Color(0xFF252014) : const Color(0xFFFFF8E8))
+            : theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: highlight
+              ? (isDark ? const Color(0xFF6B521F) : const Color(0xFFF5D487))
+              : theme.dividerColor.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(title,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w700)),
+              ),
+              if (state == MsgState.done)
+                IconButton(
+                  icon: const Icon(Icons.copy_rounded, size: 16),
+                  tooltip: '复制',
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: content));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('已复制'),
+                        duration: Duration(seconds: 1),
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+          if (state == MsgState.pending)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: Text('执行中…'),
+            )
+          else if (state == MsgState.error)
+            Text(error, style: const TextStyle(color: Color(0xFFDC2626)))
+          else if (isPlain)
+            SelectableText(content, style: const TextStyle(fontSize: 13.5))
+          else
+            MarkdownBody(data: content, selectable: true),
+        ],
+      ),
+    );
+  }
+}

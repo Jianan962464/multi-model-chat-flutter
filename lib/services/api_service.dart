@@ -1,0 +1,211 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
+class ApiException implements Exception {
+  final String message;
+  ApiException(this.message);
+  @override
+  String toString() => message;
+}
+
+class ApiService {
+  static const Duration defaultTimeout = Duration(seconds: 60);
+
+  static Future<List<String>> fetchModels({
+    required String baseUrl,
+    required String apiKey,
+    required String providerId,
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    final key = apiKey.trim();
+    if (key.isEmpty && providerId != 'openrouter') {
+      throw ApiException('请先填写并保存 Key 再拉取模型列表');
+    }
+
+    final cleanBase = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final uri = Uri.parse('$cleanBase/models');
+
+    final headers = <String, String>{
+      'Accept': 'application/json',
+    };
+    if (key.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $key';
+    }
+    if (providerId == 'openrouter') {
+      headers['HTTP-Referer'] = 'https://github.com/multi-model-chat-flutter';
+      headers['X-Title'] = 'Multi-Model Group Chat Flutter';
+    }
+
+    try {
+      final res = await http.get(uri, headers: headers).timeout(timeout);
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        String detail = '';
+        try {
+          final errMap = jsonDecode(utf8.decode(res.bodyBytes));
+          if (errMap is Map) {
+            final e = errMap['error'];
+            if (e is Map && e['message'] is String) {
+              detail = e['message'] as String;
+            } else if (errMap['message'] is String) {
+              detail = errMap['message'] as String;
+            }
+          }
+        } catch (_) {}
+        if (res.statusCode == 401 || res.statusCode == 403) {
+          throw ApiException('Key 无效或无权限（HTTP ${res.statusCode}）${detail.isNotEmpty ? '：$detail' : ''}');
+        }
+        throw ApiException('拉取失败（HTTP ${res.statusCode}）${detail.isNotEmpty ? '：$detail' : ''}');
+      }
+
+      final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      final List<dynamic> rawList;
+      if (decoded is Map && decoded['data'] is List) {
+        rawList = decoded['data'] as List;
+      } else if (decoded is List) {
+        rawList = decoded;
+      } else {
+        throw ApiException('返回格式不支持，未能解析模型列表');
+      }
+
+      final ids = <String>{};
+      for (final item in rawList) {
+        if (item is Map && item['id'] is String) {
+          final id = (item['id'] as String).trim();
+          if (id.isEmpty) continue;
+          if (providerId == 'openrouter') {
+            // OpenRouter /models 返回全部模型（含付费）。只保留真正免费的
+            // 文本聊天模型，否则用户选到付费/音乐模型必然调用失败。
+            final pricing = item['pricing'];
+            double priceOf(String k) {
+              if (pricing is Map) {
+                final v = pricing[k];
+                if (v is num) return v.toDouble();
+                if (v is String) return double.tryParse(v) ?? -1;
+              }
+              return -1;
+            }
+            final isFree = id == 'openrouter/free' ||
+                id.endsWith(':free') ||
+                (priceOf('prompt') == 0 && priceOf('completion') == 0);
+            if (!isFree) continue;
+            final arch = item['architecture'];
+            if (arch is Map) {
+              final outs = arch['output_modalities'];
+              if (outs is List &&
+                  (!outs.contains('text') || outs.contains('audio'))) {
+                continue;
+              }
+            }
+          }
+          ids.add(id);
+        } else if (item is String && item.trim().isNotEmpty) {
+          ids.add(item.trim());
+        }
+      }
+      if (providerId == 'openrouter') ids.add('openrouter/free');
+
+      if (ids.isEmpty) {
+        throw ApiException('接口未返回任何可用模型');
+      }
+
+      final sorted = ids.toList()
+        ..sort((a, b) {
+          if (a == 'openrouter/free') return -1;
+          if (b == 'openrouter/free') return 1;
+          return a.toLowerCase().compareTo(b.toLowerCase());
+        });
+      return sorted;
+    } on TimeoutException {
+      throw ApiException('拉取模型列表超时，请重试');
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException('网络请求失败：$e');
+    }
+  }
+
+  static Future<String> chatCompletion({
+    required String baseUrl,
+    required String apiKey,
+    required String model,
+    required String providerId,
+    required List<Map<String, String>> messages,
+    Duration timeout = defaultTimeout,
+  }) async {
+    final key = apiKey.trim();
+    if (key.isEmpty) {
+      throw ApiException('未填 Key，请前往设置填写');
+    }
+
+    final cleanBase = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final uri = Uri.parse('$cleanBase/chat/completions');
+
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $key',
+    };
+    if (providerId == 'openrouter') {
+      headers['HTTP-Referer'] = 'https://github.com/multi-model-chat-flutter';
+      headers['X-Title'] = 'Multi-Model Group Chat Flutter';
+    }
+
+    final body = jsonEncode({
+      'model': model,
+      'messages': messages,
+      'temperature': 0.7,
+    });
+
+    try {
+      final res = await http
+          .post(uri, headers: headers, body: body)
+          .timeout(timeout);
+
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        String detail = '';
+        try {
+          final errMap = jsonDecode(utf8.decode(res.bodyBytes));
+          if (errMap is Map) {
+            final e = errMap['error'];
+            if (e is Map && e['message'] is String) {
+              detail = e['message'] as String;
+            } else if (errMap['message'] is String) {
+              detail = errMap['message'] as String;
+            }
+          }
+        } catch (_) {}
+
+        if (res.statusCode == 401 || res.statusCode == 403) {
+          throw ApiException('Key 无效或无权限（HTTP ${res.statusCode}）${detail.isNotEmpty ? '：$detail' : ''}');
+        }
+        if (res.statusCode == 402) {
+          throw ApiException('该模型需付费/余额不足（HTTP 402），请在设置改选免费模型（如 openrouter/free）${detail.isNotEmpty ? '：$detail' : ''}');
+        }
+        if (res.statusCode == 404) {
+          throw ApiException('模型不存在或已下线（HTTP 404）：$model，请在设置重新选择${detail.isNotEmpty ? '：$detail' : ''}');
+        }
+        if (res.statusCode == 429) {
+          throw ApiException('限流 / 额度不足（HTTP 429）${detail.isNotEmpty ? '：$detail' : ''}');
+        }
+        throw ApiException('接口报错（HTTP ${res.statusCode}）${detail.isNotEmpty ? '：$detail' : ''}');
+      }
+
+      final data = jsonDecode(utf8.decode(res.bodyBytes));
+      final choices = data is Map ? data['choices'] : null;
+      final first = (choices is List && choices.isNotEmpty) ? choices.first : null;
+      final msg = first is Map ? first['message'] : null;
+      final content = msg is Map ? msg['content'] : null;
+
+      if (content is! String || content.trim().isEmpty) {
+        throw ApiException('空回复，请点击重试');
+      }
+      return content.trim();
+    } on TimeoutException {
+      throw ApiException('请求超时（${timeout.inSeconds}s），请点击重试');
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException('网络请求失败：$e');
+    }
+  }
+}
