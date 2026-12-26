@@ -620,15 +620,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ]),
                   sectionTitle('外观'),
-                  SegmentedButton<ThemeMode>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto_outlined, size: 17), label: Text('跟随系统')),
-                      ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode_outlined, size: 17), label: Text('浅色')),
-                      ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode_outlined, size: 17), label: Text('深色')),
+                  _IosSegmented<ThemeMode>(
+                    value: c.themeMode,
+                    options: const [
+                      (ThemeMode.system, Icons.brightness_auto_outlined, '跟随系统'),
+                      (ThemeMode.light, Icons.light_mode_outlined, '浅色'),
+                      (ThemeMode.dark, Icons.dark_mode_outlined, '深色'),
                     ],
-                    selected: {c.themeMode},
-                    onSelectionChanged: (s) => c.setThemeMode(s.first),
+                    onChanged: c.setThemeMode,
                   ),
                   sectionTitle('成员管理'),
                   groupCard([
@@ -715,7 +714,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ]),
                   const SizedBox(height: 22),
                   Center(
-                    child: Text('翰林院 · v1.6.2',
+                    child: Text('翰林院 · v1.6.3',
                         style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
@@ -1058,6 +1057,56 @@ class _MemberRow extends StatelessWidget {
           SmallSwitch(value: value, onChanged: onChanged),
         ],
       ),
+    );
+  }
+}
+
+// iOS 风格分段控件：浅灰轨道 + 白色选中滑块（柔和阴影），深色模式深灰轨道
+class _IosSegmented<T> extends StatelessWidget {
+  final T value;
+  final List<(T, IconData, String)> options;
+  final ValueChanged<T> onChanged;
+  const _IosSegmented({required this.value, required this.options, required this.onChanged});
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final index = options.indexWhere((o) => o.$1 == value).clamp(0, options.length - 1);
+    return Container(
+      height: 40,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF2C2C2E) : const Color(0xFFE9E9EB),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: LayoutBuilder(builder: (context, cons) {
+        final w = cons.maxWidth / options.length;
+        return Stack(children: [
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            left: index * w, top: 0, bottom: 0, width: w,
+            child: Container(
+              decoration: BoxDecoration(
+                color: dark ? const Color(0xFF636366) : Colors.white,
+                borderRadius: BorderRadius.circular(9),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: dark ? 0.35 : 0.12), blurRadius: 6, offset: const Offset(0, 2))],
+              ),
+            ),
+          ),
+          Row(children: [
+            for (final o in options)
+              Expanded(child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onChanged(o.$1),
+                child: Center(child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(o.$2, size: 16, color: dark ? Colors.white : const Color(0xFF1C1C1E)),
+                  const SizedBox(width: 5),
+                  Text(o.$3, style: TextStyle(fontSize: 14, fontWeight: o.$1 == value ? FontWeight.w600 : FontWeight.w400, color: dark ? Colors.white : const Color(0xFF1C1C1E))),
+                ])),
+              )),
+          ]),
+        ]);
+      }),
     );
   }
 }
