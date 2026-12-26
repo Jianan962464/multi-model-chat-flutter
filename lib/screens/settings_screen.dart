@@ -620,21 +620,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ]),
                   sectionTitle('外观'),
-                  groupCard([
-                    Padding(
-                      padding: const EdgeInsets.all(10),
-                      child: SegmentedButton<ThemeMode>(
-                        showSelectedIcon: false,
-                        segments: const [
-                          ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto_outlined, size: 17), label: Text('跟随系统')),
-                          ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode_outlined, size: 17), label: Text('浅色')),
-                          ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode_outlined, size: 17), label: Text('深色')),
-                        ],
-                        selected: {c.themeMode},
-                        onSelectionChanged: (s) => c.setThemeMode(s.first),
-                      ),
-                    ),
-                  ]),
+                  SegmentedButton<ThemeMode>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto_outlined, size: 17), label: Text('跟随系统')),
+                      ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode_outlined, size: 17), label: Text('浅色')),
+                      ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode_outlined, size: 17), label: Text('深色')),
+                    ],
+                    selected: {c.themeMode},
+                    onSelectionChanged: (s) => c.setThemeMode(s.first),
+                  ),
                   sectionTitle('成员管理'),
                   groupCard([
                     _MemberRow(
@@ -720,7 +715,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ]),
                   const SizedBox(height: 22),
                   Center(
-                    child: Text('翰林院 · v1.6.1',
+                    child: Text('翰林院 · v1.6.2',
                         style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
