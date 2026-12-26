@@ -1,7 +1,7 @@
 name: multi_model_chat_flutter
 description: 翰林院——轻量化多模型群聊 Flutter App——支持群聊并行回复、@单叫、单聊、办公室派活与本地 Key 管理。
 publish_to: 'none'
-version: 1.7.0+14
+version: 1.7.1+15
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
