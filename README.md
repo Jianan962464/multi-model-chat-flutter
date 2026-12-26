@@ -1,27 +1,52 @@
-# 翰林院 · 多模型群聊 Flutter App
+# 翰林院 · 多模型群聊
 
-原生 Flutter 实现的多模型群聊、单聊与派活办公室 App。相比网页版/PWA：
-- **零跨域（CORS）限制**：直接用原生 `http` 请求 AMD Token Factory 与 OpenRouter 接口
-- **原生流畅体验**：`ListView.builder` 懒加载、原生输入法键盘适配、Material 3 深浅色跟随系统
-- **本地安全存储**：所有 API Key 仅保存于手机本地 `shared_preferences`，仓库不含任何真实 Key
+轻量化的多模型群聊 Android App：多个大模型同处一个群聊并行回复，主持人汇总裁定；也能单聊、派活分工。名字取「群贤毕至」之意，成员可自定义名称与角色。
 
-## 打包安装 Android APK 的两种方式
+## 项目定位
 
-### 方式一：GitHub Actions 云端自动打包（推荐，电脑不用装 Flutter）
-1. 在 GitHub 新建仓库，将本压缩包解压后的全部文件上传到 `main` 分支（包含 `.github/workflows/build-apk.yml`）。
-2. 进入仓库 **Actions** 页面，等待 **Build Android APK** 自动运行完成（约 3–5 分钟）。
-3. 点击运行记录，在底部 **Artifacts** 下载 **`multi-model-chat-release-apk`**，解压出 `app-release.apk` 发到 手机 直接安装即可。
+- 个人自用的多模型协作工具，不依赖任何单一模型厂商
+- 所有 API Key 只保存在手机本地，仓库不含任何真实 Key
+- 框架与质感优先：iOS 风格设计语言统一全软件，深浅色跟随系统
 
-### 方式二：本地 Flutter 环境打包
+## 功能清单
+
+- **多群聊**：新建/重命名/删除群聊，各群独立成员范围与聊天记录
+- **群聊并行回复**：多位成员同时收到、同时回复，谁先回谁先落地；单成员超时/报错不影响其他人
+- **@ 单叫**：只叫一位成员回答；@ 主持人由主持人本人回复
+- **主持汇总**：群发回复齐后主持人自动汇总点评（可在设置关闭）
+- **单聊**：侧边栏点成员进入，记录与群聊分开保存
+- **办公室 · 派活**：写任务、勾成员、分角色（证据风控/外部视角/独立复核/自由发挥/自定义），多任务后台并行（同时上限 5 单），主持人汇总，整轮存档可回看导出
+- **成员管理**：添加/编辑/删除成员，自定义名称、通道、模型、独立 Key 与颜色
+- **附件多模态**：发送图片附件给支持视觉的模型
+- **设置**：外观（跟随系统/浅色/深色）、Key 与模型管理（掩码显示、测试连接）、聊天记录导出/清空
+- **连接状态**：头像指示灯表示连接状态（绿=正常，黄=已填未测，灰=未填，红=报错）
+- Markdown 渲染、一键复制、固定签名可覆盖安装升级
+
+默认成员（均可改）：奈雪（主持）、GLM、DeepSeek、AMD、OpenRouter。通道支持 AMD Token Factory 与 OpenRouter（免费模型自动过滤），也可填自定义 OpenAI 兼容接口。
+
+## 技术栈
+
+- Flutter / Dart（Android 优先）
+- `http` 直连模型接口（无跨域限制），`shared_preferences` 本地存储
+- `flutter_markdown` 渲染，`share_plus` / `url_launcher` / `path_provider` 辅助
+
+## 构建方式
+
+### GitHub Actions（推荐）
+
+推送到 `main` 分支自动触发 **Build Android APK**，在 Actions 运行记录底部 Artifacts 下载 APK 安装。固定 release 签名，新版可直接覆盖安装。
+
+### 本地构建
+
 ```bash
-flutter create . --platforms=android --project-name multi_model_chat_flutter
 flutter pub get
 flutter build apk --release
 ```
-生成的 APK 位于 `build/app/outputs/flutter-apk/app-release.apk`。
 
-## 已包含功能
-- **群聊**：4 成员并行请求（`Future.wait`）、占位气泡、60 秒超时隔离、单独重试、`@单叫`、主持（奈雪）自动汇总开关、分页加载与复制原文
-- **单聊**：点顶部头像或办公室工位进入，记录与群聊分开保存
-- **办公室 · 派活**：实时统计卡片、任务标题/内容、成员勾选与底部面板（Bottom Sheet）角色选择（含自定义）、并行执行、主持汇总裁定、折叠懒渲染任务存档、单段复制与整轮 `.md` 导出
-- **设置**：导出/清空记录、主题切换（跟随系统/浅色/深色）、成员启停、供应商折叠卡（模型切换 Bottom Sheet、Key 掩码/显示/复制/替换/删除/末 4 位预览/测试连接/自定义 Base URL）、状态图例与版本号
+产物位于 `build/app/outputs/flutter-apk/app-release.apk`。
+
+## 现状与待办
+
+- 现状：v1.7.3，群聊/单聊/派活/多群聊/附件/设计语言统一已完成，真机日常使用中
+- 待办：真机并行发起时间差与各模型多模态实调用验收；派活结果同步一条任务卡到群聊（未定）；图标与界面质感持续打磨
+- 说明：Key 在 App 设置里填写，只存本机；不要把真实 Key 提交进仓库
