@@ -54,7 +54,8 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     final m = c.getEntity(_sel);
     if (m == null) return null;
-    return '${m.model} · ${c.getEntityStatus(m.id).label}';
+    final lbl = c.getEntityStatus(m.id).label;
+    return lbl.isEmpty ? m.model : '${m.model} · $lbl';
   }
 
   @override
@@ -180,11 +181,11 @@ class _Sidebar extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('奈雪议事厅',
+                  Text('翰林院',
                       style: theme.textTheme.titleLarge
                           ?.copyWith(fontSize: 19)),
                   const SizedBox(height: 2),
-                  Text('多模型群聊 · 单聊 · 派活',
+                  Text('群贤毕至 · 单聊 · 派活',
                       style: TextStyle(
                           fontSize: 12, color: scheme.onSurfaceVariant)),
                 ],
@@ -247,7 +248,7 @@ class _Sidebar extends StatelessWidget {
                         title: m.isHost ? '${m.name} · 主持' : m.name,
                         subtitle: disabled
                             ? '已停用 · ${m.model}'
-                            : '${m.model} · ${st.label}',
+                            : (st.label.isEmpty ? m.model : '${m.model} · ${st.label}'),
                         selected: selection == m.id,
                         onTap: () => onSelect(m.id),
                       ),

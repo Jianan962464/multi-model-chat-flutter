@@ -653,7 +653,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         child: _MemberRow(
                           avatar: MemberAvatar(member: m, status: c.getEntityStatus(m.id), size: 36),
                           title: m.name,
-                          subtitle: '${m.providerLabel} · ${m.model} · ${c.getEntityStatus(m.id).label}',
+                          subtitle: c.getEntityStatus(m.id).label.isEmpty ? '${m.providerLabel} · ${m.model}' : '${m.providerLabel} · ${m.model} · ${c.getEntityStatus(m.id).label}',
                           onSubtitleTap: () => _openModelSheet(m),
                           value: m.enabled,
                           onChanged: (v) => c.setMemberEnabled(m.id, v),
@@ -720,7 +720,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ]),
                   const SizedBox(height: 22),
                   Center(
-                    child: Text('多模型群聊 · v1.6.0',
+                    child: Text('翰林院 · v1.6.1',
                         style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
@@ -798,7 +798,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ]),
                     const SizedBox(height: 2),
                     Text(
-                      related.isEmpty ? st.label : '${st.label} · ${related.first.model}',
+                      related.isEmpty ? st.label : (st.label.isEmpty ? related.first.model : '${st.label} · ${related.first.model}'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),

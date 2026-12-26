@@ -213,7 +213,7 @@ class _MultiModelChatAppState extends State<MultiModelChatApp> {
       animation: controller,
       builder: (context, _) {
         return MaterialApp(
-          title: '多模型群聊 · 奈雪议事厅',
+          title: '翰林院',
           debugShowCheckedModeBanner: false,
           themeMode: controller.themeMode,
           theme: buildAppTheme(Brightness.light),

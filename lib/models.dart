@@ -19,7 +19,7 @@ extension MemberStatusExt on MemberStatus {
   String get label {
     switch (this) {
       case MemberStatus.green:
-        return '已连接';
+        return ''; // 正常状态只靠指示灯，不显示文字
       case MemberStatus.yellow:
         return '未测试';
       case MemberStatus.red:

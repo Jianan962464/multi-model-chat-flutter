@@ -1,4 +1,4 @@
-# 多模型群聊 Flutter App（奈雪议事厅）
+# 翰林院 · 多模型群聊 Flutter App
 
 原生 Flutter 实现的多模型群聊、单聊与派活办公室 App。相比网页版/PWA：
 - **零跨域（CORS）限制**：直接用原生 `http` 请求 AMD Token Factory 与 OpenRouter 接口
