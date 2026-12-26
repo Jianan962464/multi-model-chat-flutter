@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'models.dart';
@@ -58,6 +59,7 @@ class AppController extends ChangeNotifier {
     }
     initialized = true;
     notifyListeners();
+    unawaited(_requestNotificationPermission());
   }
 
   void _initDefaults() {
@@ -1040,6 +1042,23 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+
+  static const _notifyChannel = MethodChannel('mmchat/notify');
+
+  Future<void> _requestNotificationPermission() async {
+    try { await _notifyChannel.invokeMethod('requestPermission'); } catch (_) {}
+  }
+
+  Future<void> _notifyTaskDone(TaskArchive task) async {
+    try {
+      await _notifyChannel.invokeMethod('show', {
+        'id': task.id.hashCode & 0x7fffffff,
+        'title': '翰林院 · 任务完成',
+        'body': task.title,
+      });
+    } catch (_) {}
+  }
+
   static const int maxConcurrentTasks = 5;
   int get runningTaskCount => tasks.where((t) => t.running).length;
   String lastDispatchError = '';
@@ -1164,6 +1183,7 @@ class AppController extends ChangeNotifier {
     task.running = false;
     _persistTasks();
     notifyListeners();
+    unawaited(_notifyTaskDone(task));
   }
 
   void deleteTask(String id) {

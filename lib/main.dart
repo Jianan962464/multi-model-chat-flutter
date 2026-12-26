@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'app_controller.dart';
 import 'screens/home_screen.dart';
 
@@ -257,6 +258,13 @@ class _MultiModelChatAppState extends State<MultiModelChatApp> {
       builder: (context, _) {
         return MaterialApp(
           title: '翰林院',
+          locale: const Locale('zh', 'CN'),
+          supportedLocales: const [Locale('zh', 'CN')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
           debugShowCheckedModeBanner: false,
           themeMode: controller.themeMode,
           theme: buildAppTheme(Brightness.light),
