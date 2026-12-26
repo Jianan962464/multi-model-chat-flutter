@@ -1091,7 +1091,7 @@ class AppController extends ChangeNotifier {
       final slot = task.results[i];
       final preset = roleByName(slot.role);
       final sys = preset != null
-          ? '你是 ${m.name}，本次派活任务你担任「${preset.name}」角色。\n${preset.promptText}\n请严格按上述职责与产出格式，用简体中文作答；只做本角色的事，不越界。'
+          ? '你是 ${m.name}，本次派活任务你担任「${preset.name}」角色。\n${preset.promptText}\n请严格按上述角色定义，用简体中文作答；只做本角色的事，不越界。'
           : '你是 ${m.name}，本次派活任务你负责「${slot.role}」视角。请围绕该视角用简体中文输出结构清晰的观点。';
       try {
         final reply = await ApiService.chatCompletion(

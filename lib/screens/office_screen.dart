@@ -35,10 +35,8 @@ class _OfficeScreenState extends State<OfficeScreen> {
   void _openRoleEditor({RolePreset? existing}) {
     final c = widget.controller;
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
-    final dutyCtrl = TextEditingController(text: existing?.duty ?? '');
-    final focusCtrl = TextEditingController(text: existing?.focus ?? '');
-    final outputCtrl = TextEditingController(text: existing?.output ?? '');
-    final avoidCtrl = TextEditingController(text: existing?.avoid ?? '');
+    final definitionCtrl =
+        TextEditingController(text: existing?.definition ?? '');
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -66,10 +64,8 @@ class _OfficeScreenState extends State<OfficeScreen> {
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 12),
                   field(nameCtrl, '角色名称', '例如：财务审计'),
-                  field(dutyCtrl, '职责', '这个角色具体负责什么'),
-                  field(focusCtrl, '看什么', '重点审查/关注哪些方面'),
-                  field(outputCtrl, '产出格式', '输出分几段、什么结构'),
-                  field(avoidCtrl, '不做什么', '边界：不越界做的事'),
+                  field(definitionCtrl, '角色定义（一段话）',
+                      '一段话写清：负责什么、重点看什么、产出什么、不做什么。复制分工粘贴到这里一次搞定。'),
                   SizedBox(
                     width: double.infinity,
                     height: 44,
@@ -80,11 +76,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
                         c.saveCustomRole(RolePreset(
                           existing?.id ?? AppHelpers.genId('role'),
                           name,
-                          dutyCtrl.text.trim(),
-                          duty: dutyCtrl.text.trim(),
-                          focus: focusCtrl.text.trim(),
-                          output: outputCtrl.text.trim(),
-                          avoid: avoidCtrl.text.trim(),
+                          definitionCtrl.text.trim(),
                           isCustom: true,
                         ));
                         Navigator.pop(ctx);
@@ -123,7 +115,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
                   Text('为 ${member.name} 选择角色',
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
-                  const Text('角色定义会完整发给模型：职责、看什么、产出格式、不做什么。',
+                  const Text('角色定义为一段话，会完整发给模型。',
                       style: TextStyle(fontSize: 12, color: Colors.grey)),
                   const SizedBox(height: 10),
                   Flexible(
@@ -143,7 +135,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
                             title: Text(p.isCustom ? '${p.name}（自定义）' : p.name,
                                 style: const TextStyle(fontWeight: FontWeight.w600)),
                             subtitle: Text(
-                                '${p.desc}\n职责：${p.duty}\n产出：${p.output}',
+                                p.definition,
                                 style: const TextStyle(fontSize: 12, height: 1.35)),
                             isThreeLine: true,
                             trailing: Row(
