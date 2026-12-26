@@ -32,13 +32,78 @@ class _OfficeScreenState extends State<OfficeScreen> {
     super.dispose();
   }
 
+  void _openRoleEditor({RolePreset? existing}) {
+    final c = widget.controller;
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final dutyCtrl = TextEditingController(text: existing?.duty ?? '');
+    final focusCtrl = TextEditingController(text: existing?.focus ?? '');
+    final outputCtrl = TextEditingController(text: existing?.output ?? '');
+    final avoidCtrl = TextEditingController(text: existing?.avoid ?? '');
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) {
+        Widget field(TextEditingController ctrl, String label, String hint) =>
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: TextField(
+                controller: ctrl,
+                maxLines: null,
+                decoration: InputDecoration(labelText: label, hintText: hint, isDense: true),
+              ),
+            );
+        return SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16,
+                MediaQuery.of(ctx).viewInsets.bottom + 16),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(existing == null ? '新建自定义角色' : '编辑角色',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 12),
+                  field(nameCtrl, '角色名称', '例如：财务审计'),
+                  field(dutyCtrl, '职责', '这个角色具体负责什么'),
+                  field(focusCtrl, '看什么', '重点审查/关注哪些方面'),
+                  field(outputCtrl, '产出格式', '输出分几段、什么结构'),
+                  field(avoidCtrl, '不做什么', '边界：不越界做的事'),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 44,
+                    child: FilledButton(
+                      onPressed: () {
+                        final name = nameCtrl.text.trim();
+                        if (name.isEmpty) return;
+                        c.saveCustomRole(RolePreset(
+                          existing?.id ?? AppHelpers.genId('role'),
+                          name,
+                          dutyCtrl.text.trim(),
+                          duty: dutyCtrl.text.trim(),
+                          focus: focusCtrl.text.trim(),
+                          output: outputCtrl.text.trim(),
+                          avoid: avoidCtrl.text.trim(),
+                          isCustom: true,
+                        ));
+                        Navigator.pop(ctx);
+                      },
+                      child: const Text('保存角色'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _openRoleSheet(MemberConfig member) {
     final c = widget.controller;
     final current = c.dispatchRoles[member.id] ?? kRolePresets.first.name;
-    final customCtrl = TextEditingController(
-      text: kRolePresets.any((r) => r.name == current) ? '' : current,
-    );
-
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -46,73 +111,89 @@ class _OfficeScreenState extends State<OfficeScreen> {
       builder: (ctx) {
         return SafeArea(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              0,
-              16,
-              MediaQuery.of(ctx).viewInsets.bottom + 16,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '为 ${member.name} 选择角色视角',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 10),
-                ...kRolePresets.map((p) {
-                  final selected = current == p.name;
-                  return ListTile(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(
-                        color: selected
-                            ? Theme.of(ctx).colorScheme.primary
-                            : Colors.transparent,
-                      ),
+            padding: EdgeInsets.fromLTRB(16, 0, 16,
+                MediaQuery.of(ctx).viewInsets.bottom + 16),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(ctx).size.height * 0.82),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('为 ${member.name} 选择角色',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  const Text('角色定义会完整发给模型：职责、看什么、产出格式、不做什么。',
+                      style: TextStyle(fontSize: 12, color: Colors.grey)),
+                  const SizedBox(height: 10),
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        ...c.allRoles.map((p) {
+                          final selected = current == p.name;
+                          return ListTile(
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: BorderSide(
+                                  color: selected
+                                      ? Theme.of(ctx).colorScheme.primary
+                                      : Colors.transparent),
+                            ),
+                            title: Text(p.isCustom ? '${p.name}（自定义）' : p.name,
+                                style: const TextStyle(fontWeight: FontWeight.w600)),
+                            subtitle: Text(
+                                '${p.desc}\n职责：${p.duty}\n产出：${p.output}',
+                                style: const TextStyle(fontSize: 12, height: 1.35)),
+                            isThreeLine: true,
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (p.isCustom)
+                                  IconButton(
+                                    icon: const Icon(Icons.edit_outlined, size: 18),
+                                    onPressed: () {
+                                      Navigator.pop(ctx);
+                                      _openRoleEditor(existing: p);
+                                    },
+                                  ),
+                                if (p.isCustom)
+                                  IconButton(
+                                    icon: const Icon(Icons.delete_outline, size: 18),
+                                    onPressed: () {
+                                      c.deleteCustomRole(p.id);
+                                      Navigator.pop(ctx);
+                                    },
+                                  ),
+                                if (selected)
+                                  Icon(Icons.check_rounded,
+                                      color: Theme.of(ctx).colorScheme.primary),
+                              ],
+                            ),
+                            onTap: () {
+                              c.setDispatchRole(member.id, p.name);
+                              Navigator.pop(ctx);
+                            },
+                          );
+                        }),
+                      ],
                     ),
-                    title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Text(p.desc, style: const TextStyle(fontSize: 12)),
-                    trailing: selected
-                        ? Icon(Icons.check_rounded,
-                            color: Theme.of(ctx).colorScheme.primary)
-                        : null,
-                    onTap: () {
-                      c.setDispatchRole(member.id, p.name);
-                      Navigator.pop(ctx);
-                    },
-                  );
-                }),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: customCtrl,
-                        decoration: const InputDecoration(
-                          labelText: '自定义角色',
-                          hintText: '例如：财务审计 / 产品经理',
-                          isDense: true,
-                                                  ),
-                      ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 44,
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text('新建自定义角色'),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _openRoleEditor();
+                      },
                     ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      height: 44,
-                      child: FilledButton(
-                        onPressed: () {
-                          final v = customCtrl.text.trim();
-                          if (v.isEmpty) return;
-                          c.setDispatchRole(member.id, v);
-                          Navigator.pop(ctx);
-                        },
-                        child: const Text('确定'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
           ),
         );

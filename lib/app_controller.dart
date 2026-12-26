@@ -37,6 +37,12 @@ class AppController extends ChangeNotifier {
   String dispatchContent = '';
   Map<String, bool> dispatchSelected = {};
   Map<String, String> dispatchRoles = {};
+  List<RolePreset> customRoles = [];
+  List<RolePreset> get allRoles => [...kRolePresets, ...customRoles];
+  RolePreset? roleByName(String name) {
+    for (final r in allRoles) { if (r.name == name) return r; }
+    return null;
+  }
 
   bool initialized = false;
 
@@ -262,6 +268,12 @@ class AppController extends ChangeNotifier {
       statusMap = stMap.map((k, v) => MapEntry(k, v.toString()));
     }
 
+    final crList = storage.getJsonList('mmchat_custom_roles_v1');
+    if (crList != null) {
+      customRoles = crList.whereType<Map>()
+          .map((e) => RolePreset.fromJson(Map<String, dynamic>.from(e)))
+          .where((r) => r.name.isNotEmpty).toList();
+    }
     final fm = storage.getJsonMap('mmchat_fetched_models_v1');
     if (fm != null) {
       fetchedModels = fm.map((k, v) => MapEntry(
@@ -1012,6 +1024,22 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _persistCustomRoles() => storage.setJson(
+      'mmchat_custom_roles_v1', customRoles.map((e) => e.toJson()).toList());
+
+  void saveCustomRole(RolePreset role) {
+    final i = customRoles.indexWhere((r) => r.id == role.id);
+    if (i >= 0) { customRoles[i] = role; } else { customRoles.add(role); }
+    _persistCustomRoles();
+    notifyListeners();
+  }
+
+  void deleteCustomRole(String id) {
+    customRoles.removeWhere((r) => r.id == id);
+    _persistCustomRoles();
+    notifyListeners();
+  }
+
   static const int maxConcurrentTasks = 5;
   int get runningTaskCount => tasks.where((t) => t.running).length;
   String lastDispatchError = '';
@@ -1061,9 +1089,9 @@ class AppController extends ChangeNotifier {
     await Future.wait(List.generate(selected.length, (i) async {
       final m = selected[i];
       final slot = task.results[i];
-      final preset = kRolePresets.where((r) => r.name == slot.role).toList();
-      final sys = preset.isNotEmpty
-          ? '你是 ${m.name}，本次派活任务你负责「${preset.first.name}」视角：${preset.first.desc}。请用简体中文输出结构清晰的观点。'
+      final preset = roleByName(slot.role);
+      final sys = preset != null
+          ? '你是 ${m.name}，本次派活任务你担任「${preset.name}」角色。\n${preset.promptText}\n请严格按上述职责与产出格式，用简体中文作答；只做本角色的事，不越界。'
           : '你是 ${m.name}，本次派活任务你负责「${slot.role}」视角。请围绕该视角用简体中文输出结构清晰的观点。';
       try {
         final reply = await ApiService.chatCompletion(
