@@ -68,7 +68,7 @@ fixedDebugKeystore.writeBytes(
     )
 )
 
-// v1.7.1 图标：用户定版图（暖色纯色底、飞檐节点、金线统一）以 base64 内嵌，
+// v1.7.2 图标：用户定版图（暖色纯色底、飞檐节点、金线统一）以 base64 内嵌，
 // 配置阶段解码并生成各密度 mipmap 与自适应图标，避免二进制文件入仓。
 val iconPngBytes = java.util.Base64.getDecoder().decode(
         "iVBORw0KGgoAAAANSUhEUgAAAbAAAAGwCAIAAABHLKd9AAAxi0lEQVR42u3dd4BcVd3/8fM955bpW7MlddN7L6QTQlVKREAQEkJA" +
@@ -243,26 +243,37 @@ val iconPngBytes = java.util.Base64.getDecoder().decode(
         "CCIAAIIIAIAgAgAgiAAACCIAAIIIAIAgAgAgiAAACCIAAIIIAIAgAgB0EP8fGXOZ181p/MsAAAAASUVORK5CYII="
 )
 val iconMaster = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(iconPngBytes))
-fun writeIconPng(file: File, size: Int) {
+// v1.7.2: adaptive icon safe zone. Background is solid warm cream; the full
+// composition lives in the foreground scaled to 66% and centered, so launcher
+// masks (circle/squircle) never crop the eave/node artwork.
+val iconBg = java.awt.Color(250, 243, 230)
+fun writeIconPng(file: File, size: Int, scale: Double, fillBg: Boolean) {
     file.parentFile.mkdirs()
     val img = java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
     val g = img.createGraphics()
     g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
-    g.drawImage(iconMaster, 0, 0, size, size, null)
+    if (fillBg) { g.color = iconBg; g.fillRect(0, 0, size, size) }
+    val inner = (size * scale).toInt()
+    val off = (size - inner) / 2
+    g.drawImage(iconMaster, off, off, inner, inner, null)
     g.dispose()
+    javax.imageio.ImageIO.write(img, "png", file)
+}
+fun writeSolidPng(file: File, size: Int) {
+    file.parentFile.mkdirs()
+    val img = java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+    val g = img.createGraphics()
+    g.color = iconBg; g.fillRect(0, 0, size, size); g.dispose()
     javax.imageio.ImageIO.write(img, "png", file)
 }
 val resDir = File(rootDir, "app/src/main/res")
 listOf("mdpi" to 48, "hdpi" to 72, "xhdpi" to 96, "xxhdpi" to 144, "xxxhdpi" to 192).forEach { (density, size) ->
-    writeIconPng(File(resDir, "mipmap-$density/ic_launcher.png"), size)
-    writeIconPng(File(resDir, "mipmap-$density/ic_launcher_round.png"), size)
+    writeIconPng(File(resDir, "mipmap-$density/ic_launcher.png"), size, 0.82, true)
+    writeIconPng(File(resDir, "mipmap-$density/ic_launcher_round.png"), size, 0.72, true)
 }
 listOf("mdpi" to 108, "hdpi" to 162, "xhdpi" to 216, "xxhdpi" to 324, "xxxhdpi" to 432).forEach { (density, size) ->
-    writeIconPng(File(resDir, "mipmap-$density/ic_launcher_background.png"), size)
-    val fg = File(resDir, "mipmap-$density/ic_launcher_foreground.png")
-    fg.parentFile.mkdirs()
-    val transparent = java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-    javax.imageio.ImageIO.write(transparent, "png", fg)
+    writeSolidPng(File(resDir, "mipmap-$density/ic_launcher_background.png"), size)
+    writeIconPng(File(resDir, "mipmap-$density/ic_launcher_foreground.png"), size, 0.66, false)
 }
 val adaptiveDir = File(resDir, "mipmap-anydpi-v26")
 adaptiveDir.mkdirs()
