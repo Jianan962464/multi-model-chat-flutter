@@ -158,8 +158,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   },
                                 ),
                           isDense: true,
-                          border: const OutlineInputBorder(),
-                        ),
+                                                  ),
                       ),
                       const SizedBox(height: 8),
                       Expanded(
@@ -202,8 +201,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               controller: customCtrl,
                               decoration: const InputDecoration(
                                 labelText: '自定义模型 ID',
-                                border: OutlineInputBorder(),
-                                isDense: true,
+                                                                isDense: true,
                               ),
                             ),
                           ),
@@ -235,24 +233,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
 
   Future<void> _confirmDeleteMember(MemberConfig m) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('删除成员「${m.name}」'),
-        content: const Text('将删除该成员及其单聊记录，群聊历史保留。确定继续？'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消')),
-          FilledButton(
-            style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFDC2626)),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
-    );
+    final ok = await showIosConfirm(context,
+        title: '删除成员「${m.name}」',
+        content: '将删除该成员及其单聊记录，群聊历史保留。确定继续？',
+        confirmLabel: '删除');
     if (ok == true && mounted) {
       widget.controller.deleteMember(m.id);
       ScaffoldMessenger.of(context)
@@ -325,17 +309,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 12),
                       if (!isHost) ...[
-                        SegmentedButton<String>(
-                          showSelectedIcon: false,
-                          segments: const [
-                            ButtonSegment(value: 'amd', label: Text('AMD')),
-                            ButtonSegment(
-                                value: 'openrouter', label: Text('OpenRouter')),
-                            ButtonSegment(value: 'custom', label: Text('自定义')),
+                        IosSegmented<String>(
+                          value: providerId,
+                          options: const [
+                            ('amd', null, 'AMD'),
+                            ('openrouter', null, 'OpenRouter'),
+                            ('custom', null, '自定义'),
                           ],
-                          selected: {providerId},
-                          onSelectionChanged: (sel) => setSheetState(() {
-                            providerId = sel.first;
+                          onChanged: (sel) => setSheetState(() {
+                            providerId = sel;
                             if (providerId != 'custom' &&
                                 modelCtrl.text.trim().isEmpty) {
                               modelCtrl.text =
@@ -361,11 +343,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           runSpacing: 6,
                           children: presets
                               .take(6)
-                              .map((p) => ActionChip(
-                                    label: Text(p,
-                                        style: const TextStyle(fontSize: 11.5)),
-                                        visualDensity: VisualDensity.compact,
-                                    onPressed: () =>
+                              .map((p) => IosChip(
+                                    label: p,
+                                    onTap: () =>
                                         setSheetState(() => modelCtrl.text = p),
                                   ))
                               .toList(),
@@ -477,21 +457,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _confirmClearAll() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('清空聊天记录'),
-        content: const Text('将清空全部群聊与单聊记录（保留 API Key 与派活存档）。确定继续？'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('清空'),
-          ),
-        ],
-      ),
-    );
+    final ok = await showIosConfirm(context,
+        title: '清空聊天记录',
+        content: '将清空全部群聊与单聊记录（保留 API Key 与派活存档）。确定继续？',
+        confirmLabel: '清空');
     if (ok == true) {
       widget.controller.clearAllChats();
       if (mounted) {
@@ -601,7 +570,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   sectionTitle('数据'),
                   groupCard([
                     navRow(
-                      leading: iconTile(Icons.ios_share_rounded, const Color(0xFF0B57D0)),
+                      leading: iconTile(Icons.ios_share_rounded, const Color(0xFF007AFF)),
                       title: '导出聊天记录',
                       subtitle: '全部群聊与单聊 · Markdown',
                       trailing: Icon(Icons.chevron_right_rounded,
@@ -610,17 +579,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     hairline(),
                     navRow(
-                      leading: iconTile(Icons.delete_sweep_outlined, const Color(0xFFDC2626)),
+                      leading: iconTile(Icons.delete_sweep_outlined, const Color(0xFFFF3B30)),
                       title: '清空记录',
                       subtitle: '保留 Key、成员与派活存档',
-                      titleColor: const Color(0xFFDC2626),
+                      titleColor: const Color(0xFFFF3B30),
                       trailing: Icon(Icons.chevron_right_rounded,
                           size: 20, color: scheme.outline),
                       onTap: _confirmClearAll,
                     ),
                   ]),
                   sectionTitle('外观'),
-                  _IosSegmented<ThemeMode>(
+                  IosSegmented<ThemeMode>(
                     value: c.themeMode,
                     options: const [
                       (ThemeMode.system, Icons.brightness_auto_outlined, '跟随系统'),
@@ -658,7 +627,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
                     hairline(indent: 66),
                     navRow(
-                      leading: iconTile(Icons.person_add_alt_1_outlined, const Color(0xFF16A34A)),
+                      leading: iconTile(Icons.person_add_alt_1_outlined, const Color(0xFF34C759)),
                       title: '添加成员',
                       subtitle: 'AMD / OpenRouter / 自定义接口',
                       trailing: Icon(Icons.chevron_right_rounded,
@@ -714,7 +683,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ]),
                   const SizedBox(height: 22),
                   Center(
-                    child: Text('翰林院 · v1.6.3',
+                    child: Text('翰林院 · v1.7.0',
                         style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
@@ -722,7 +691,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SizedBox(height: 4),
                   Center(
-                    child: Text('设置精致化 · 多群聊 · 派活多单并行 · 固定签名可覆盖安装',
+                    child: Text('设计语言统一 · 多群聊 · 派活多单并行 · 固定签名可覆盖安装',
                         style: TextStyle(fontSize: 11.5, color: theme.hintColor)),
                   ),
                 ]),
@@ -953,7 +922,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     if (hasKey)
                       TextButton(
-                        style: TextButton.styleFrom(foregroundColor: const Color(0xFFDC2626)),
+                        style: TextButton.styleFrom(foregroundColor: const Color(0xFFFF3B30)),
                         onPressed: () => c.deleteProviderKey(p.id),
                         child: const Text('删除 Key', style: TextStyle(fontSize: 12.5)),
                       ),
@@ -1051,7 +1020,7 @@ class _MemberRow extends StatelessWidget {
               tooltip: '删除成员',
               visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.delete_outline_rounded, size: 18),
-              color: const Color(0xFFDC2626),
+              color: const Color(0xFFFF3B30),
               onPressed: onDelete,
             ),
           SmallSwitch(value: value, onChanged: onChanged),
@@ -1061,52 +1030,3 @@ class _MemberRow extends StatelessWidget {
   }
 }
 
-// iOS 风格分段控件：浅灰轨道 + 白色选中滑块（柔和阴影），深色模式深灰轨道
-class _IosSegmented<T> extends StatelessWidget {
-  final T value;
-  final List<(T, IconData, String)> options;
-  final ValueChanged<T> onChanged;
-  const _IosSegmented({required this.value, required this.options, required this.onChanged});
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final index = options.indexWhere((o) => o.$1 == value).clamp(0, options.length - 1);
-    return Container(
-      height: 40,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: dark ? const Color(0xFF2C2C2E) : const Color(0xFFE9E9EB),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: LayoutBuilder(builder: (context, cons) {
-        final w = cons.maxWidth / options.length;
-        return Stack(children: [
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            left: index * w, top: 0, bottom: 0, width: w,
-            child: Container(
-              decoration: BoxDecoration(
-                color: dark ? const Color(0xFF636366) : Colors.white,
-                borderRadius: BorderRadius.circular(9),
-                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: dark ? 0.35 : 0.12), blurRadius: 6, offset: const Offset(0, 2))],
-              ),
-            ),
-          ),
-          Row(children: [
-            for (final o in options)
-              Expanded(child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onChanged(o.$1),
-                child: Center(child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(o.$2, size: 16, color: dark ? Colors.white : const Color(0xFF1C1C1E)),
-                  const SizedBox(width: 5),
-                  Text(o.$3, style: TextStyle(fontSize: 14, fontWeight: o.$1 == value ? FontWeight.w600 : FontWeight.w400, color: dark ? Colors.white : const Color(0xFF1C1C1E))),
-                ])),
-              )),
-          ]),
-        ]);
-      }),
-    );
-  }
-}

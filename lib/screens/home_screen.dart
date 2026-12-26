@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../app_controller.dart';
 import '../models.dart';
 import '../widgets/chat_bubble.dart';
+import '../widgets/ui_bits.dart';
 import 'chat_view.dart';
 import 'dm_screen.dart';
 import 'office_screen.dart';
@@ -218,22 +219,11 @@ class _Sidebar extends StatelessWidget {
                         c.setActiveGroup(g.id);
                         onSelect('group:${g.id}');
                       },
-                      trailing: PopupMenuButton<String>(
+                      trailing: IconButton(
+                        tooltip: '群聊操作',
+                        visualDensity: VisualDensity.compact,
                         icon: const Icon(Icons.more_horiz_rounded, size: 19),
-                        onSelected: (v) {
-                          if (v == 'rename') {
-                            _showGroupEditor(context, c, existing: g);
-                          } else if (v == 'members') {
-                            _showGroupEditor(context, c, existing: g);
-                          } else if (v == 'delete') {
-                            _confirmDeleteGroup(context, c, g);
-                          }
-                        },
-                        itemBuilder: (_) => [
-                          const PopupMenuItem(value: 'rename', child: Text('重命名 / 成员')),
-                          if (c.groups.length > 1)
-                            const PopupMenuItem(value: 'delete', child: Text('删除群聊')),
-                        ],
+                        onPressed: () => _showGroupActions(context, c, g),
                       ),
                     );
                   }),
@@ -422,17 +412,31 @@ void _showGroupEditor(BuildContext context, AppController c,
               const SizedBox(height: 12),
               const Text('参与成员', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               const SizedBox(height: 4),
-              ...c.members.map((m) => CheckboxListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: checked.contains(m.id),
-                    title: Text(m.name),
-                    subtitle: Text(m.enabled ? m.model : '已停用 · ${m.model}',
-                        maxLines: 1, overflow: TextOverflow.ellipsis),
-                    onChanged: (v) => setSheet(() {
-                      if (v == true) { checked.add(m.id); } else { checked.remove(m.id); }
-                    }),
-                  )),
+              ...c.members.map((m) {
+                final sel = checked.contains(m.id);
+                return InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => setSheet(() {
+                    if (sel) { checked.remove(m.id); } else { checked.add(m.id); }
+                  }),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+                    child: Row(children: [
+                      IosCheck(value: sel),
+                      const SizedBox(width: 12),
+                      Expanded(child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(m.name, style: const TextStyle(fontSize: 15)),
+                          Text(m.enabled ? m.model : '已停用 · ${m.model}',
+                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12, color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
+                        ],
+                      )),
+                    ]),
+                  ),
+                );
+              }),
               const SizedBox(height: 12),
               FilledButton(
                 onPressed: () {
@@ -460,20 +464,42 @@ void _showGroupEditor(BuildContext context, AppController c,
 
 Future<void> _confirmDeleteGroup(
     BuildContext context, AppController c, GroupChat g) async {
-  final ok = await showDialog<bool>(
+  final ok = await showIosConfirm(context,
+      title: '删除群聊「${g.name}」',
+      content: '该群聊的记录将一并删除。确定继续？',
+      confirmLabel: '删除');
+  if (ok == true) c.deleteGroup(g.id);
+}
+
+
+/// 群聊操作：iOS 动作面板（替代 Material PopupMenu）。
+void _showGroupActions(BuildContext context, AppController c, GroupChat g) {
+  showModalBottomSheet<void>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text('删除群聊「${g.name}」'),
-      content: const Text('该群聊的记录将一并删除。确定继续？'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
-          onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('删除'),
-        ),
-      ],
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.edit_outlined),
+            title: const Text('重命名 / 成员'),
+            onTap: () {
+              Navigator.pop(ctx);
+              _showGroupEditor(context, c, existing: g);
+            },
+          ),
+          if (c.groups.length > 1)
+            ListTile(
+              leading: const Icon(Icons.delete_outline_rounded, color: Color(0xFFFF3B30)),
+              title: const Text('删除群聊', style: TextStyle(color: Color(0xFFFF3B30))),
+              onTap: () {
+                Navigator.pop(ctx);
+                _confirmDeleteGroup(context, c, g);
+              },
+            ),
+        ]),
+      ),
     ),
   );
-  if (ok == true) c.deleteGroup(g.id);
 }

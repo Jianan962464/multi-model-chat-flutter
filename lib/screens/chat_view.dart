@@ -103,11 +103,11 @@ class _GroupChatViewState extends State<GroupChatView> {
                           width: 64,
                           height: 64,
                           decoration: BoxDecoration(
-                            color: theme.colorScheme.primaryContainer,
+                            color: theme.brightness == Brightness.dark ? const Color(0xFF2C2C2E) : const Color(0xFFF2F2F7),
                             shape: BoxShape.circle,
                           ),
                           child: Icon(Icons.auto_awesome_outlined,
-                              size: 30, color: theme.colorScheme.onPrimaryContainer),
+                              size: 30, color: theme.colorScheme.onSurfaceVariant),
                         ),
                         const SizedBox(height: 16),
                         Text(
@@ -169,15 +169,10 @@ class _GroupChatViewState extends State<GroupChatView> {
                   separatorBuilder: (_, __) => const SizedBox(width: 6),
                   itemBuilder: (context, i) {
                     final m = mentionList[i];
-                    return ActionChip(
-                      avatar: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(color: m.color, shape: BoxShape.circle),
-                      ),
-                      label: Text('@${m.name}', style: const TextStyle(fontSize: 12)),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => _insertMention(m.name),
+                    return IosChip(
+                      label: '@${m.name}',
+                      dotColor: m.color,
+                      onTap: () => _insertMention(m.name),
                     );
                   },
                 ),

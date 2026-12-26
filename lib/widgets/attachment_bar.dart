@@ -47,17 +47,17 @@ Future<List<ChatAttachment>> pickAttachments(BuildContext context) async {
         mainAxisSize: MainAxisSize.min,
         children: [
           ListTile(
-            leading: const Icon(Icons.photo_camera_outlined),
+            leading: const Icon(Icons.photo_camera_outlined, color: Color(0xFF007AFF)),
             title: const Text('拍照'),
             onTap: () => Navigator.pop(ctx, 'camera'),
           ),
           ListTile(
-            leading: const Icon(Icons.photo_library_outlined),
+            leading: const Icon(Icons.photo_library_outlined, color: Color(0xFF34C759)),
             title: const Text('从相册选图片'),
             onTap: () => Navigator.pop(ctx, 'gallery'),
           ),
           ListTile(
-            leading: const Icon(Icons.attach_file_rounded),
+            leading: const Icon(Icons.attach_file_rounded, color: Color(0xFFFF9500)),
             title: const Text('选择文件（图片或文本）'),
             subtitle: const Text('文本文件内容会附带发送，图片按多模态发送'),
             onTap: () => Navigator.pop(ctx, 'file'),

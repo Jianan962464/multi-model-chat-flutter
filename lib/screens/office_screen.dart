@@ -94,8 +94,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
                           labelText: '自定义角色',
                           hintText: '例如：财务审计 / 产品经理',
                           isDense: true,
-                          border: OutlineInputBorder(),
-                        ),
+                                                  ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -253,8 +252,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
                   decoration: const InputDecoration(
                     labelText: '任务标题',
                     hintText: '例如：评估某方案的成本与风险',
-                    border: OutlineInputBorder(),
-                    isDense: true,
+                                        isDense: true,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -266,8 +264,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
                   decoration: const InputDecoration(
                     labelText: '任务内容',
                     hintText: '成员只看得到这单任务，关键背景要写全。',
-                    border: OutlineInputBorder(),
-                  ),
+                                      ),
                 ),
                 const SizedBox(height: 12),
                 const Text('执行成员与角色视角',
@@ -287,9 +284,12 @@ class _OfficeScreenState extends State<OfficeScreen> {
                       ),
                       child: Row(
                         children: [
-                          Checkbox(
-                            value: checked,
-                            onChanged: (_) => c.toggleDispatchMember(m.id),
+                          GestureDetector(
+                            onTap: () => c.toggleDispatchMember(m.id),
+                            child: Padding(
+                              padding: const EdgeInsets.all(6),
+                              child: IosCheck(value: checked),
+                            ),
                           ),
                           MemberAvatar(member: m, status: c.getEntityStatus(m.id), size: 28),
                           const SizedBox(width: 8),
@@ -303,7 +303,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
                               minimumSize: const Size(44, 40),
                               padding: const EdgeInsets.symmetric(horizontal: 10),
                             ),
-                            child: Text('$role ▾', style: const TextStyle(fontSize: 12.5)),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [Text(role, style: const TextStyle(fontSize: 12.5)), const Icon(Icons.expand_more_rounded, size: 16)]),
                           ),
                         ],
                       ),
@@ -442,7 +442,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
                                       const SizedBox(width: 8),
                                       TextButton(
                                         style: TextButton.styleFrom(
-                                          foregroundColor: const Color(0xFFDC2626),
+                                          foregroundColor: const Color(0xFFFF3B30),
                                         ),
                                         onPressed: () => c.deleteTask(task.id),
                                         child: const Text('删除'),
