@@ -77,23 +77,54 @@ class ApiService {
       }
 
       final decoded = jsonDecode(utf8.decode(res.bodyBytes));
-      final List<dynamic> rawList;
-      if (decoded is Map && decoded['data'] is List) {
-        rawList = decoded['data'] as List;
-      } else if (decoded is List) {
-        rawList = decoded;
-      } else {
+      // 各供应商 /models 形状不一：data/models/items/results 列表、
+      // 顶层列表、data 为 {模型ID: {...}} 映射、条目用 id/name/model 等字段。
+      final rawItems = <dynamic>[];
+      void collect(dynamic node) {
+        if (node is List) {
+          rawItems.addAll(node);
+        } else if (node is Map) {
+          var found = false;
+          for (final k in ['data', 'models', 'items', 'results', 'list']) {
+            if (node[k] is List || node[k] is Map) {
+              collect(node[k]);
+              found = true;
+            }
+          }
+          if (!found) {
+            // {模型ID: {...}, ...} 映射形状
+            for (final e in node.entries) {
+              if (e.value is Map && e.key is String) {
+                rawItems.add({'id': e.key, ...(e.value as Map)});
+              }
+            }
+          }
+        }
+      }
+
+      collect(decoded);
+      if (rawItems.isEmpty) {
         throw ApiException('返回格式不支持，未能解析模型列表');
       }
 
+      String? idOf(Map item) {
+        for (final k in ['id', 'model', 'model_id', 'modelId', 'name', 'slug']) {
+          final v = item[k];
+          if (v is String && v.trim().isNotEmpty) return v.trim();
+          if (v is Map) {
+            final nested = idOf(v);
+            if (nested != null) return nested;
+          }
+        }
+        return null;
+      }
+
       final ids = <String>{};
-      for (final item in rawList) {
-        if (item is Map && item['id'] is String) {
-          final id = (item['id'] as String).trim();
-          if (id.isEmpty) continue;
+      for (final item in rawItems) {
+        if (item is Map) {
+          final id = idOf(item);
+          if (id == null) continue;
           if (providerId == 'openrouter') {
-            // OpenRouter /models 返回全部模型（含付费）。只保留真正免费的
-            // 文本聊天模型，否则用户选到付费/音乐模型必然调用失败。
             final pricing = item['pricing'];
             double priceOf(String k) {
               if (pricing is Map) {
@@ -103,6 +134,7 @@ class ApiService {
               }
               return -1;
             }
+
             final isFree = id == 'openrouter/free' ||
                 id.endsWith(':free') ||
                 (priceOf('prompt') == 0 && priceOf('completion') == 0);

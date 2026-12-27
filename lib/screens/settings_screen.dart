@@ -1221,7 +1221,7 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
     });
     _show(
         fetchErr == null
-            ? '连接成功，已拉取 ${_modelOptions.length} 个模型，点默认模型框滑动选择'
+            ? '连接成功，已拉取 ${_modelOptions.length} 个模型，点默认模型框滑动选择${_baseCtrl.text.contains('api.dl.new') && _modelOptions.length == 1 ? '（dl.new 免费档只有这 1 个 DeepSeek 模型，GLM/Hy4/Kimi 是付费档）' : ''}'
             : '连接成功，但拉取模型失败：$fetchErr',
         fetchErr == null);
   }
@@ -1232,6 +1232,15 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
     setState(() => _keyCtrl.clear());
     _show('已删除 Key，供应商保留', true);
   }
+
+  Widget _caption(String text) => Padding(
+        padding: const EdgeInsets.only(left: 2, bottom: 6),
+        child: Text(text,
+            style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: Theme.of(context).colorScheme.onSurfaceVariant)),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -1271,37 +1280,36 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _caption('名称'),
           TextField(
             controller: _nameCtrl,
-            decoration: dense.copyWith(
-                labelText: '名称', hintText: '如 dl.new / Kimi'),
+            decoration: dense.copyWith(hintText: '如 dl.new / Kimi'),
           ),
           const SizedBox(height: 10),
+          _caption('接口地址'),
           TextField(
             controller: _baseCtrl,
             keyboardType: TextInputType.text,
-            decoration: dense.copyWith(
-              labelText: '接口地址',
-              hintText: 'https://api.dl.new/v1',
-            ),
+            decoration: dense.copyWith(hintText: 'https://api.dl.new/v1'),
           ),
           const SizedBox(height: 10),
+          _caption('API Key'),
           _PlainKeyField(
             controller: _keyCtrl,
             onClear: _deleteKey,
-            decoration: dense.copyWith(
-              labelText: 'API Key',
-              hintText: '仅存本机',
-            ),
+            decoration: dense.copyWith(hintText: '仅存本机'),
           ),
           const SizedBox(height: 10),
+          _caption('默认模型'),
           DropdownMenu<String>(
             controller: _modelCtrl,
+            trailingIcon: const Icon(Icons.keyboard_arrow_down_rounded, size: 22),
+            selectedTrailingIcon:
+                const Icon(Icons.keyboard_arrow_up_rounded, size: 22),
             expandedInsets: EdgeInsets.zero,
             menuHeight: 280,
             enableFilter: true,
             requestFocusOnTap: true,
-            label: const Text('默认模型'),
             hintText: '如 deepseek-chat',
             inputDecorationTheme: InputDecorationTheme(
               isDense: true,
@@ -1335,27 +1343,49 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
           const SizedBox(height: 10),
           Row(children: [
             Expanded(
-              child: FilledButton(
-                onPressed: () {
-                  if (_save()) _show('已保存', true);
-                },
-                child: const Text('保存'),
+              child: SizedBox(
+                height: 48,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                    textStyle: const TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
+                  onPressed: () {
+                    if (_save()) _show('已保存', true);
+                  },
+                  child: const Text('保存'),
+                ),
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
               flex: 2,
-              child: OutlinedButton.icon(
-                onPressed: (_testing || _fetching) ? null : _testAndFetch,
-                icon: (_testing || _fetching)
-                    ? const SizedBox(
-                        width: 15,
-                        height: 15,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.sync_rounded, size: 17),
-                label: Text(_testing
-                    ? '测试中…'
-                    : (_fetching ? '拉取中…' : '测试连接并拉取模型')),
+              child: SizedBox(
+                height: 48,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                    textStyle: const TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
+                  onPressed: (_testing || _fetching) ? null : _testAndFetch,
+                  icon: (_testing || _fetching)
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.sync_rounded, size: 17),
+                  label: Text(_testing
+                      ? '测试中…'
+                      : (_fetching ? '拉取中…' : '测试连接并拉取模型')),
+                ),
               ),
             ),
           ]),
