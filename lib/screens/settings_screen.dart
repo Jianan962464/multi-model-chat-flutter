@@ -15,6 +15,9 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  String? _expandedProviderId;
+  (String, String, String)? _draftPreset;
+
   void _openModelSheet(MemberConfig member) {
     final c = widget.controller;
     final pid = member.providerId;
@@ -226,7 +229,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// 添加供应商：先选常用预置，然后进入与编辑供应商同一页面、同一套控件。
+  /// 添加供应商：先选常用预置，然后在设置页折叠卡内展开编辑（不跳整页）。
   void _openProviderEditor() {
     const presets = <(String, String, String)>[
       ('dl.new', 'https://api.dl.new/v1', 'deepseek-chat'),
@@ -241,17 +244,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ];
     void openDraft(String name, String baseUrl, String model) {
       Navigator.pop(context);
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => _ProviderEditorPage(
-            controller: widget.controller,
-            draftName: name,
-            draftBaseUrl: baseUrl,
-            draftModel: model,
-          ),
-        ),
-      );
+      setState(() {
+        _draftPreset = (name, baseUrl, model);
+        _expandedProviderId = '__draft__';
+      });
     }
 
     showModalBottomSheet(
@@ -267,7 +263,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const Text('添加供应商',
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
-              Text('选一个常用供应商，进入编辑页填 Key，可先测试连接再保存；也可以完全自定义。',
+              Text('选一个常用供应商，在下方展开填 Key，可先测试连接再保存；也可以完全自定义。',
                   style:
                       TextStyle(fontSize: 12.5, color: Theme.of(ctx).hintColor)),
               const SizedBox(height: 12),
@@ -722,6 +718,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     for (var i = 0; i < c.providers.values.length; i++) ...[
                       if (i > 0) hairline(indent: 66),
                       _providerSection(c.providers.values.elementAt(i)),
+                      if (_expandedProviderId ==
+                          c.providers.values.elementAt(i).id)
+                        _ProviderEditorInline(
+                          key: ValueKey(
+                              'prov-${c.providers.values.elementAt(i).id}'),
+                          controller: c,
+                          existing: c.providers.values.elementAt(i),
+                          onDeleted: () =>
+                              setState(() => _expandedProviderId = null),
+                        ),
+                    ],
+                    if (_draftPreset != null) ...[
+                      hairline(indent: 66),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        child: Row(children: [
+                          const Expanded(
+                            child: Text('添加供应商',
+                                style: TextStyle(
+                                    fontSize: 15, fontWeight: FontWeight.w600)),
+                          ),
+                          IconButton(
+                            tooltip: '取消添加',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.close_rounded, size: 19),
+                            onPressed: () => setState(() {
+                              _draftPreset = null;
+                              _expandedProviderId = null;
+                            }),
+                          ),
+                        ]),
+                      ),
+                      _ProviderEditorInline(
+                        key: ValueKey('draft-${_draftPreset!.$1}'),
+                        controller: c,
+                        draftName: _draftPreset!.$1,
+                        draftBaseUrl: _draftPreset!.$2,
+                        draftModel: _draftPreset!.$3,
+                        onCreated: (pid) => setState(() {
+                          _draftPreset = null;
+                          _expandedProviderId = pid;
+                        }),
+                        onDeleted: () => setState(() {
+                          _draftPreset = null;
+                          _expandedProviderId = null;
+                        }),
+                      ),
                     ],
                     hairline(indent: 66),
                     navRow(
@@ -776,7 +819,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ]),
                   const SizedBox(height: 22),
                   Center(
-                    child: Text('翰林院 · v1.8.6',
+                    child: Text('翰林院 · v1.8.7',
                         style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
@@ -804,14 +847,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (c.host.providerId == p.id) c.host,
       ...c.members.where((m) => m.providerId == p.id),
     ];
+    final expanded = _expandedProviderId == p.id;
     return InkWell(
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) =>
-              _ProviderEditorPage(controller: c, existing: p),
-        ),
-      ),
+      onTap: () => setState(
+          () => _expandedProviderId = expanded ? null : p.id),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         child: Row(children: [
@@ -869,7 +908,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 color: Color(0xFFFF3B30)),
             onPressed: () => _confirmDeleteProvider(p),
           ),
-          Icon(Icons.chevron_right_rounded, color: scheme.outline),
+          Icon(
+              expanded
+                  ? Icons.keyboard_arrow_up_rounded
+                  : Icons.keyboard_arrow_down_rounded,
+              color: scheme.outline),
         ]),
       ),
     );
@@ -1039,28 +1082,33 @@ class _MaskedKeyFieldState extends State<_MaskedKeyField> {
   }
 }
 
-/// 添加供应商与编辑供应商同一页面、同一套控件：
-/// 名称/接口地址/Key（正常键盘只遮掩）/默认模型、在线拉取模型、
-/// 测试连接、保存、删除 Key、删除供应商。
-class _ProviderEditorPage extends StatefulWidget {
+/// 供应商编辑：设置页折叠卡内展开，紧凑版。
+/// 名称/接口地址/Key（正常键盘只遮掩）/默认模型、拉模型、
+/// 测试、保存、删除 Key、删除供应商。
+class _ProviderEditorInline extends StatefulWidget {
   final AppController controller;
   final ProviderConfig? existing;
   final String draftName;
   final String draftBaseUrl;
   final String draftModel;
-  const _ProviderEditorPage({
+  final ValueChanged<String>? onCreated;
+  final VoidCallback? onDeleted;
+  const _ProviderEditorInline({
+    super.key,
     required this.controller,
     this.existing,
     this.draftName = '',
     this.draftBaseUrl = '',
     this.draftModel = '',
+    this.onCreated,
+    this.onDeleted,
   });
 
   @override
-  State<_ProviderEditorPage> createState() => _ProviderEditorPageState();
+  State<_ProviderEditorInline> createState() => _ProviderEditorInlineState();
 }
 
-class _ProviderEditorPageState extends State<_ProviderEditorPage> {
+class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
   ProviderConfig? _provider;
   late final TextEditingController _nameCtrl;
   late final TextEditingController _baseCtrl;
@@ -1096,10 +1144,13 @@ class _ProviderEditorPageState extends State<_ProviderEditorPage> {
     super.dispose();
   }
 
-  void _show(String msg, bool ok) => setState(() {
-        _result = msg;
-        _resultOk = ok;
-      });
+  void _show(String msg, bool ok) {
+    if (!mounted) return;
+    setState(() {
+      _result = msg;
+      _resultOk = ok;
+    });
+  }
 
   String? _validate({bool needKey = true}) {
     if (_nameCtrl.text.trim().isEmpty) return '请填写供应商名称';
@@ -1136,6 +1187,7 @@ class _ProviderEditorPageState extends State<_ProviderEditorPage> {
         model: _modelCtrl.text,
       );
       setState(() => _provider = c.providers[pid]);
+      widget.onCreated?.call(pid);
     } else {
       c.saveProvider(p.id,
           newKey: _keyCtrl.text,
@@ -1238,7 +1290,7 @@ class _ProviderEditorPageState extends State<_ProviderEditorPage> {
         confirmLabel: '删除');
     if (ok == true && mounted) {
       if (p != null) c.deleteProvider(p.id);
-      Navigator.pop(context);
+      widget.onDeleted?.call();
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('已删除供应商「$name」')));
     }
@@ -1246,71 +1298,65 @@ class _ProviderEditorPageState extends State<_ProviderEditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    final c = widget.controller;
     final p = _provider;
-    final related = p == null
-        ? <MemberConfig>[]
-        : [
-            if (c.host.providerId == p.id) c.host,
-            ...c.members.where((m) => m.providerId == p.id),
-          ];
-    return Scaffold(
-      appBar: AppBar(title: Text(p == null ? '添加供应商' : '编辑供应商')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+    const dense = InputDecoration(isDense: true);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           TextField(
             controller: _nameCtrl,
-            decoration: const InputDecoration(
-                labelText: '供应商名称', hintText: '如 dl.new / Kimi / 我的中转'),
+            decoration: dense.copyWith(
+                labelText: '名称', hintText: '如 dl.new / Kimi'),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           TextField(
             controller: _baseCtrl,
             keyboardType: TextInputType.text,
-            decoration: const InputDecoration(
-              labelText: '接口地址（Base URL）',
+            decoration: dense.copyWith(
+              labelText: '接口地址',
               hintText: 'https://api.dl.new/v1',
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           _MaskedKeyField(
             controller: _keyCtrl,
-            decoration: const InputDecoration(
+            decoration: dense.copyWith(
               labelText: 'API Key',
               hintText: '仅存本机',
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           TextField(
             controller: _modelCtrl,
-            decoration: const InputDecoration(
-              labelText: '默认模型 ID',
+            decoration: dense.copyWith(
+              labelText: '默认模型',
               hintText: '如 deepseek-chat',
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: _fetching ? null : _fetchModels,
             icon: _fetching
                 ? const SizedBox(
-                    width: 16,
-                    height: 16,
+                    width: 15,
+                    height: 15,
                     child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.sync_rounded, size: 18),
+                : const Icon(Icons.sync_rounded, size: 17),
             label: Text(_fetching
-                ? '正在拉取模型列表…'
+                ? '拉取中…'
                 : (_modelOptions.isNotEmpty
-                    ? '在线刷新模型列表（已同步 ${_modelOptions.length} 个）'
-                    : '在线拉取模型列表')),
+                    ? '拉取模型（已同步 ${_modelOptions.length} 个）'
+                    : '拉取模型')),
           ),
           if (_modelOptions.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 6,
               runSpacing: 6,
               children: [
-                for (final m in _modelOptions.take(30))
+                for (final m in _modelOptions.take(18))
                   IosChip(
                     label: m,
                     selected: _modelCtrl.text.trim() == m,
@@ -1319,44 +1365,17 @@ class _ProviderEditorPageState extends State<_ProviderEditorPage> {
               ],
             ),
           ],
-          if (related.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Text('正在使用它的成员',
-                style: TextStyle(
-                    fontSize: 12.5,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            const SizedBox(height: 8),
-            for (final ent in related)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: OutlinedButton(
-                  onPressed: () => setState(() => _modelCtrl.text = ent.model),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('${ent.name}${ent.isHost ? "（主持）" : ""}'),
-                      Flexible(
-                        child: Text(ent.model,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontFamily: 'monospace', fontSize: 12.5)),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
           if (_result != null) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 8),
             Text(_result!,
                 style: TextStyle(
                     fontSize: 12.5,
-                    height: 1.5,
+                    height: 1.4,
                     color: _resultOk
                         ? const Color(0xFF34C759)
                         : const Color(0xFFFF3B30))),
           ],
-          const SizedBox(height: 18),
+          const SizedBox(height: 10),
           Row(children: [
             Expanded(
               child: FilledButton(
@@ -1374,7 +1393,6 @@ class _ProviderEditorPageState extends State<_ProviderEditorPage> {
               ),
             ),
           ]),
-          const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -1392,17 +1410,14 @@ class _ProviderEditorPageState extends State<_ProviderEditorPage> {
                 onPressed: _deleteKey,
                 child: const Text('删除 Key', style: TextStyle(fontSize: 12.5)),
               ),
+              TextButton(
+                style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFFFF3B30)),
+                onPressed: _deleteProvider,
+                child:
+                    const Text('删除供应商', style: TextStyle(fontSize: 12.5)),
+              ),
             ],
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFFFF3B30),
-              side: const BorderSide(color: Color(0xFFFF3B30)),
-            ),
-            onPressed: _deleteProvider,
-            icon: const Icon(Icons.delete_outline_rounded, size: 18),
-            label: const Text('删除供应商'),
           ),
         ],
       ),
