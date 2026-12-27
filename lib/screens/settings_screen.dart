@@ -15,86 +15,6 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  final Set<String> _expandedProviders = {};
-  final Set<String> _revealedKeys = {};
-  final Set<String> _editingKeys = {};
-  final Map<String, TextEditingController> _keyCtrls = {};
-  final Map<String, TextEditingController> _baseCtrls = {};
-  final Map<String, TextEditingController> _nameCtrls = {};
-  final Map<String, TextEditingController> _modelCtrls = {};
-  final Set<String> _testingProviders = {};
-  final Set<String> _fetchingModels = {};
-
-  TextEditingController _keyCtrl(String pid) =>
-      _keyCtrls.putIfAbsent(pid, () => TextEditingController());
-
-  TextEditingController _baseCtrl(ProviderConfig p) =>
-      _baseCtrls.putIfAbsent(p.id, () => TextEditingController(text: p.baseUrl));
-
-  TextEditingController _nameCtrl(ProviderConfig p) =>
-      _nameCtrls.putIfAbsent(p.id, () => TextEditingController(text: p.name));
-
-  TextEditingController _modelCtrl(ProviderConfig p) => _modelCtrls.putIfAbsent(
-      p.id,
-      () => TextEditingController(
-          text: p.modelPresets.isNotEmpty ? p.modelPresets.first : ''));
-
-  @override
-  void dispose() {
-    for (final c in _keyCtrls.values) {
-      c.dispose();
-    }
-    for (final c in _baseCtrls.values) {
-      c.dispose();
-    }
-    for (final c in _nameCtrls.values) {
-      c.dispose();
-    }
-    for (final c in _modelCtrls.values) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  /// 把展开区当前填写先保存（测试/拉模型测的是刚填的，不是旧值）。
-  /// 编辑 Key 时留空不覆盖已有 Key。返回 false 表示已提示、应中止。
-  bool _saveProviderFromFields(ProviderConfig p) {
-    final c = widget.controller;
-    final editing =
-        p.apiKey.trim().isEmpty || _editingKeys.contains(p.id);
-    if (editing &&
-        p.apiKey.trim().isNotEmpty &&
-        _keyCtrl(p.id).text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Key 栏为空，未保存。要删 Key 请点「删除 Key」')));
-      return false;
-    }
-    c.saveProvider(p.id,
-        newKey: editing ? _keyCtrl(p.id).text : null,
-        newBaseUrl: _baseCtrl(p).text,
-        newName: p.isCustom ? _nameCtrl(p).text : null,
-        newModel: p.isCustom ? _modelCtrl(p).text : null);
-    _editingKeys.remove(p.id);
-    _revealedKeys.remove(p.id);
-    _keyCtrl(p.id).clear();
-    return true;
-  }
-
-  Future<void> _fetchModels(String pid) async {
-    final c = widget.controller;
-    final name = c.providers[pid]?.name ?? pid;
-    setState(() => _fetchingModels.add(pid));
-    final err = await c.refreshProviderModels(pid);
-    if (!mounted) return;
-    setState(() => _fetchingModels.remove(pid));
-    final count = c.fetchedModels[pid]?.length ?? 0;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(err == null ? '$name 已拉取 $count 个模型' : '拉取失败：$err'),
-      ),
-    );
-  }
-
   void _openModelSheet(MemberConfig member) {
     final c = widget.controller;
     final pid = member.providerId;
@@ -301,19 +221,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         confirmLabel: '删除');
     if (ok == true && mounted) {
       c.deleteProvider(p.id);
-      _expandedProviders.remove(p.id);
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('已删除供应商「${p.name}」')));
     }
   }
 
-  /// 添加供应商：先选常用预置（自动填地址和模型，只填 Key），也可完全自定义。
+  /// 添加供应商：先选常用预置，然后进入与编辑供应商同一页面、同一套控件。
   void _openProviderEditor() {
-    final c = widget.controller;
-    final nameCtrl = TextEditingController();
-    final baseCtrl = TextEditingController();
-    final keyCtrl = TextEditingController();
-    final modelCtrl = TextEditingController();
     const presets = <(String, String, String)>[
       ('dl.new', 'https://api.dl.new/v1', 'deepseek-chat'),
       ('DeepSeek 官方', 'https://api.deepseek.com/v1', 'deepseek-chat'),
@@ -325,136 +239,57 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'deepseek-ai/DeepSeek-V3'),
       ('AMD', 'https://developer.amd.com.cn/radeon/api/v1', 'Qwen3.8-27B'),
     ];
-    String? selectedPreset;
+    void openDraft(String name, String baseUrl, String model) {
+      Navigator.pop(context);
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => _ProviderEditorPage(
+            controller: widget.controller,
+            draftName: name,
+            draftBaseUrl: baseUrl,
+            draftModel: model,
+          ),
+        ),
+      );
+    }
 
     showModalBottomSheet(
       context: context,
-      isScrollControlled: true,
       showDragHandle: true,
-      builder: (ctx) {
-        String? validate() {
-          if (nameCtrl.text.trim().isEmpty) return '请填写供应商名称';
-          final b = baseCtrl.text.trim();
-          if (!b.startsWith('http')) {
-            return '请填写接口地址（OpenAI 兼容，如 https://api.dl.new/v1）';
-          }
-          if (keyCtrl.text.trim().isEmpty) return '请填写 API Key';
-          if (modelCtrl.text.trim().isEmpty) return '请填写默认模型 ID';
-          final dup = c.providers.values.any((p) =>
-              p.name == nameCtrl.text.trim() &&
-              p.baseUrl.replaceAll(RegExp(r'/+$'), '') ==
-                  b.replaceAll(RegExp(r'/+$'), ''));
-          if (dup) return '已有同名同地址的供应商，不用重复添加';
-          return null;
-        }
-
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) => SafeArea(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-                18, 0, 18, MediaQuery.of(ctx).viewInsets.bottom + 18),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('添加供应商',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Text('选一个常用供应商，进入编辑页填 Key，可先测试连接再保存；也可以完全自定义。',
+                  style:
+                      TextStyle(fontSize: 12.5, color: Theme.of(ctx).hintColor)),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
                 children: [
-                  const Text('添加供应商',
-                      style:
-                          TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 6),
-                  Text('选一个常用供应商，地址和模型自动填好，你只填 Key；也可以完全自定义。',
-                      style: TextStyle(
-                          fontSize: 12.5, color: Theme.of(ctx).hintColor)),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final preset in presets)
-                        IosChip(
-                          label: preset.$1,
-                          selected: selectedPreset == preset.$1,
-                          onTap: () => setSheetState(() {
-                            selectedPreset = preset.$1;
-                            nameCtrl.text = preset.$1;
-                            baseCtrl.text = preset.$2;
-                            modelCtrl.text = preset.$3;
-                          }),
-                        ),
-                      IosChip(
-                        label: '完全自定义',
-                        selected: selectedPreset == 'custom',
-                        onTap: () => setSheetState(() {
-                          selectedPreset = 'custom';
-                          nameCtrl.clear();
-                          baseCtrl.clear();
-                          modelCtrl.clear();
-                        }),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: nameCtrl,
-                    decoration: const InputDecoration(
-                        labelText: '名称', hintText: '如 dl.new / Kimi / 我的中转'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: baseCtrl,
-                    keyboardType: TextInputType.url,
-                    decoration: const InputDecoration(
-                      labelText: '接口地址（Base URL）',
-                      hintText: 'https://api.dl.new/v1',
+                  for (final preset in presets)
+                    IosChip(
+                      label: preset.$1,
+                      onTap: () => openDraft(preset.$1, preset.$2, preset.$3),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: keyCtrl,
-                    obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'API Key',
-                      hintText: '仅存本机',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: modelCtrl,
-                    decoration: const InputDecoration(
-                      labelText: '默认模型 ID',
-                      hintText: '如 deepseek-chat',
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  FilledButton(
-                    onPressed: () {
-                      final err = validate();
-                      if (err != null) {
-                        ScaffoldMessenger.of(context)
-                            .showSnackBar(SnackBar(content: Text(err)));
-                        return;
-                      }
-                      final pid = c.addProvider(
-                        name: nameCtrl.text,
-                        baseUrl: baseCtrl.text,
-                        apiKey: keyCtrl.text,
-                        model: modelCtrl.text,
-                      );
-                      setState(() => _expandedProviders.add(pid));
-                      Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                          content: Text(
-                              '已添加供应商「${nameCtrl.text.trim()}」，展开可测试连接')));
-                    },
-                    child: const Text('添加'),
+                  IosChip(
+                    label: '完全自定义',
+                    onTap: () => openDraft('', '', ''),
                   ),
                 ],
               ),
-            ),
+            ],
           ),
-          ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -589,7 +424,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         const SizedBox(height: 12),
                         TextField(
                           controller: baseCtrl,
-                          keyboardType: TextInputType.url,
+                          keyboardType: TextInputType.text,
                           decoration: const InputDecoration(
                             labelText: 'Base URL（OpenAI 兼容）',
                             hintText: 'https://api.example.com/v1',
@@ -597,9 +432,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ],
                       const SizedBox(height: 12),
-                      TextField(
+                      _MaskedKeyField(
                         controller: keyCtrl,
-                        obscureText: true,
                         decoration: InputDecoration(
                           labelText: providerId == 'custom'
                               ? 'API Key（该成员专用）'
@@ -964,277 +798,80 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _providerSection(ProviderConfig p) {
     final c = widget.controller;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final expanded = _expandedProviders.contains(p.id);
+    final scheme = Theme.of(context).colorScheme;
     final st = c.getProviderStatus(p.id);
-    final hasKey = p.apiKey.trim().isNotEmpty;
-    final editing = !hasKey || _editingKeys.contains(p.id);
-    final revealed = _revealedKeys.contains(p.id);
-    final testing = _testingProviders.contains(p.id);
-    final fetching = _fetchingModels.contains(p.id);
-    final onlineCount = c.fetchedModels[p.id]?.length ?? 0;
     final related = [
       if (c.host.providerId == p.id) c.host,
       ...c.members.where((m) => m.providerId == p.id),
     ];
-    return Column(
-      children: [
-        InkWell(
-          onTap: () => setState(() {
-            if (expanded) {
-              _expandedProviders.remove(p.id);
-            } else {
-              _expandedProviders.add(p.id);
-            }
-          }),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-            child: Row(children: [
-              Container(
-                width: 36, height: 36,
-                decoration: BoxDecoration(
-                    color: p.badgeColor,
-                    borderRadius: BorderRadius.circular(10)),
-                alignment: Alignment.center,
-                child: Text(p.shortName,
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700)),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      Container(
-                        width: 8, height: 8,
-                        decoration: BoxDecoration(color: st.color, shape: BoxShape.circle),
-                      ),
-                      const SizedBox(width: 7),
-                      Text(p.name,
-                          style: const TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.w600)),
-                    ]),
-                    const SizedBox(height: 2),
-                    Text(
-                      related.isEmpty
-                          ? (p.modelPresets.isNotEmpty
-                              ? (st.label.isEmpty
-                                  ? p.modelPresets.first
-                                  : '${st.label} · ${p.modelPresets.first}')
-                              : st.label)
-                          : (st.label.isEmpty ? related.first.model : '${st.label} · ${related.first.model}'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: '删除供应商',
-                icon: const Icon(Icons.delete_outline_rounded,
-                    color: Color(0xFFFF3B30)),
-                onPressed: () => _confirmDeleteProvider(p),
-              ),
-              AnimatedRotation(
-                turns: expanded ? 0.5 : 0,
-                duration: const Duration(milliseconds: 200),
-                child: Icon(Icons.expand_more_rounded, color: scheme.outline),
-              ),
-            ]),
-          ),
+    return InkWell(
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              _ProviderEditorPage(controller: c, existing: p),
         ),
-        if (expanded)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        child: Row(children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+                color: p.badgeColor, borderRadius: BorderRadius.circular(10)),
+            alignment: Alignment.center,
+            child: Text(p.shortName,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (p.isCustom) ...[
-                  TextField(
-                    controller: _nameCtrl(p),
-                    decoration: const InputDecoration(labelText: '供应商名称'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _modelCtrl(p),
-                    decoration: const InputDecoration(labelText: '默认模型 ID'),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                OutlinedButton.icon(
-                  onPressed: fetching
-                      ? null
-                      : () {
-                          if (_saveProviderFromFields(p)) _fetchModels(p.id);
-                        },
-                  icon: fetching
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.sync_rounded, size: 18),
-                  label: Text(fetching
-                      ? '正在拉取模型列表…'
-                      : (onlineCount > 0
-                          ? '在线刷新模型列表（已同步 $onlineCount 个）'
-                          : '在线拉取模型列表')),
-                ),
-                const SizedBox(height: 8),
-                ...related.map((ent) => Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: OutlinedButton(
-                        onPressed: () => _openModelSheet(ent),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('${ent.name}${ent.isHost ? "（主持）" : ""}'),
-                            Flexible(
-                              child: Text(ent.model,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12.5)),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )),
-                const SizedBox(height: 6),
-                if (editing) ...[
-                  TextField(
-                    controller: _keyCtrl(p.id),
-                    decoration: InputDecoration(
-                      labelText: 'API Key',
-                      hintText: p.keyPlaceholder,
-                    ),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  Builder(builder: (_) {
-                    final val = _keyCtrl(p.id).text.trim();
-                    if (val.length < 4) return const SizedBox(height: 4);
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text('末 4 位预览：••••${val.substring(val.length - 4)}',
-                          style: TextStyle(fontSize: 12, color: theme.hintColor)),
-                    );
-                  }),
-                ] else
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(children: [
-                      Expanded(
-                        child: Text(
-                          revealed ? p.apiKey : AppHelpers.maskKey(p.apiKey),
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-                        ),
-                      ),
-                      IconButton(
-                        icon: Icon(revealed ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-                        onPressed: () => setState(() {
-                          if (revealed) { _revealedKeys.remove(p.id); } else { _revealedKeys.add(p.id); }
-                        }),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.copy_rounded, size: 18),
-                        onPressed: () {
-                          Clipboard.setData(ClipboardData(text: p.apiKey));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('已复制 Key')));
-                        },
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.edit_outlined, size: 18),
-                        onPressed: () => setState(() {
-                          _editingKeys.add(p.id);
-                          _keyCtrl(p.id).clear();
-                        }),
-                      ),
-                    ]),
-                  ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _baseCtrl(p),
-                  keyboardType: TextInputType.url,
-                  decoration: InputDecoration(
-                      labelText:
-                          p.isCustom ? '接口地址（Base URL）' : 'Base URL（一般保持默认）'),
-                ),
-                const SizedBox(height: 12),
                 Row(children: [
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () {
-                        if (!_saveProviderFromFields(p)) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('已保存')));
-                      },
-                      child: const Text('保存'),
-                    ),
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration:
+                        BoxDecoration(color: st.color, shape: BoxShape.circle),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: testing
-                          ? null
-                          : () async {
-                              if (!_saveProviderFromFields(p)) return;
-                              setState(() => _testingProviders.add(p.id));
-                              final err = await c.testProvider(p.id);
-                              if (mounted) {
-                                setState(() => _testingProviders.remove(p.id));
-                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                                  content: Text(err == null
-                                      ? '${p.name} 连接成功'
-                                      : '测试失败：$err'),
-                                ));
-                              }
-                            },
-                      child: Text(testing ? '测试中…' : '测试连接'),
-                    ),
-                  ),
+                  const SizedBox(width: 7),
+                  Text(p.name,
+                      style: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w600)),
                 ]),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    if (p.keyLink.isNotEmpty)
-                      TextButton(
-                        onPressed: () => launchUrl(Uri.parse(p.keyLink),
-                            mode: LaunchMode.externalApplication),
-                        child: const Text('拿 Key ↗', style: TextStyle(fontSize: 12.5)),
-                      )
-                    else
-                      const SizedBox.shrink(),
-                    Row(children: [
-                      if (hasKey)
-                        TextButton(
-                          style: TextButton.styleFrom(foregroundColor: const Color(0xFFFF3B30)),
-                          onPressed: () => c.deleteProviderKey(p.id),
-                          child: const Text('删除 Key', style: TextStyle(fontSize: 12.5)),
-                        ),
-                    ]),
-                  ],
+                const SizedBox(height: 2),
+                Text(
+                  related.isEmpty
+                      ? (p.modelPresets.isNotEmpty
+                          ? (st.label.isEmpty
+                              ? p.modelPresets.first
+                              : '${st.label} · ${p.modelPresets.first}')
+                          : st.label)
+                      : (st.label.isEmpty
+                          ? related.first.model
+                          : '${st.label} · ${related.first.model}'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style:
+                      TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
                 ),
-                ...[
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFFFF3B30),
-                      side: const BorderSide(color: Color(0xFFFF3B30)),
-                    ),
-                    onPressed: () => _confirmDeleteProvider(p),
-                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                    label: const Text('删除供应商'),
-                  ),
-                ],
               ],
             ),
           ),
-      ],
+          IconButton(
+            tooltip: '删除供应商',
+            icon: const Icon(Icons.delete_outline_rounded,
+                color: Color(0xFFFF3B30)),
+            onPressed: () => _confirmDeleteProvider(p),
+          ),
+          Icon(Icons.chevron_right_rounded, color: scheme.outline),
+        ]),
+      ),
     );
   }
 }
@@ -1333,3 +970,442 @@ class _MemberRow extends StatelessWidget {
   }
 }
 
+/// Key 输入：正常键盘（不用密码键盘类型，避免触发系统安全键盘），
+/// 显示只遮掩为圆点，真实值存外部 controller。
+class _MaskedKeyField extends StatefulWidget {
+  final TextEditingController controller;
+  final InputDecoration decoration;
+  const _MaskedKeyField({required this.controller, required this.decoration});
+
+  @override
+  State<_MaskedKeyField> createState() => _MaskedKeyFieldState();
+}
+
+class _MaskedKeyFieldState extends State<_MaskedKeyField> {
+  late final TextEditingController _display;
+  String _real = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _real = widget.controller.text;
+    _display = TextEditingController(text: '•' * _real.length);
+  }
+
+  @override
+  void dispose() {
+    _display.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String newDisplay) {
+    final oldDisplay = '•' * _real.length;
+    var prefix = 0;
+    while (prefix < oldDisplay.length &&
+        prefix < newDisplay.length &&
+        oldDisplay[prefix] == newDisplay[prefix]) {
+      prefix++;
+    }
+    var suffix = 0;
+    while (suffix < oldDisplay.length - prefix &&
+        suffix < newDisplay.length - prefix &&
+        oldDisplay[oldDisplay.length - 1 - suffix] ==
+            newDisplay[newDisplay.length - 1 - suffix]) {
+      suffix++;
+    }
+    final inserted =
+        newDisplay.substring(prefix, newDisplay.length - suffix);
+    _real = _real.substring(0, prefix) +
+        inserted +
+        _real.substring(_real.length - suffix);
+    widget.controller.text = _real;
+    final masked = '•' * _real.length;
+    _display.value = TextEditingValue(
+      text: masked,
+      selection: TextSelection.collapsed(offset: prefix + inserted.length),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: _display,
+      keyboardType: TextInputType.text,
+      autocorrect: false,
+      enableSuggestions: false,
+      decoration: widget.decoration,
+      onChanged: _onChanged,
+    );
+  }
+}
+
+/// 添加供应商与编辑供应商同一页面、同一套控件：
+/// 名称/接口地址/Key（正常键盘只遮掩）/默认模型、在线拉取模型、
+/// 测试连接、保存、删除 Key、删除供应商。
+class _ProviderEditorPage extends StatefulWidget {
+  final AppController controller;
+  final ProviderConfig? existing;
+  final String draftName;
+  final String draftBaseUrl;
+  final String draftModel;
+  const _ProviderEditorPage({
+    required this.controller,
+    this.existing,
+    this.draftName = '',
+    this.draftBaseUrl = '',
+    this.draftModel = '',
+  });
+
+  @override
+  State<_ProviderEditorPage> createState() => _ProviderEditorPageState();
+}
+
+class _ProviderEditorPageState extends State<_ProviderEditorPage> {
+  ProviderConfig? _provider;
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _baseCtrl;
+  late final TextEditingController _keyCtrl;
+  late final TextEditingController _modelCtrl;
+  bool _testing = false;
+  bool _fetching = false;
+  List<String> _modelOptions = [];
+  String? _result;
+  bool _resultOk = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _provider = widget.existing;
+    final p = _provider;
+    _nameCtrl = TextEditingController(text: p?.name ?? widget.draftName);
+    _baseCtrl = TextEditingController(text: p?.baseUrl ?? widget.draftBaseUrl);
+    _keyCtrl = TextEditingController(text: p?.apiKey ?? '');
+    _modelCtrl = TextEditingController(
+        text: p != null && p.modelPresets.isNotEmpty
+            ? p.modelPresets.first
+            : widget.draftModel);
+    if (p != null) _modelOptions = widget.controller.getModelOptions(p.id);
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _baseCtrl.dispose();
+    _keyCtrl.dispose();
+    _modelCtrl.dispose();
+    super.dispose();
+  }
+
+  void _show(String msg, bool ok) => setState(() {
+        _result = msg;
+        _resultOk = ok;
+      });
+
+  String? _validate({bool needKey = true}) {
+    if (_nameCtrl.text.trim().isEmpty) return '请填写供应商名称';
+    if (!_baseCtrl.text.trim().startsWith('http')) {
+      return '请填写接口地址（OpenAI 兼容，如 https://api.dl.new/v1）';
+    }
+    if (needKey && _keyCtrl.text.trim().isEmpty) return '请填写 API Key';
+    if (_modelCtrl.text.trim().isEmpty) return '请填写默认模型 ID';
+    return null;
+  }
+
+  /// 保存当前填写。草稿首次保存即创建供应商并留在本页（变编辑态）。
+  bool _save() {
+    final err = _validate();
+    if (err != null) {
+      _show(err, false);
+      return false;
+    }
+    final c = widget.controller;
+    final p = _provider;
+    if (p == null) {
+      final dup = c.providers.values.any((e) =>
+          e.name == _nameCtrl.text.trim() &&
+          e.baseUrl.replaceAll(RegExp(r'/+$'), '') ==
+              _baseCtrl.text.trim().replaceAll(RegExp(r'/+$'), ''));
+      if (dup) {
+        _show('已有同名同地址的供应商，不用重复添加', false);
+        return false;
+      }
+      final pid = c.addProvider(
+        name: _nameCtrl.text,
+        baseUrl: _baseCtrl.text,
+        apiKey: _keyCtrl.text,
+        model: _modelCtrl.text,
+      );
+      setState(() => _provider = c.providers[pid]);
+    } else {
+      c.saveProvider(p.id,
+          newKey: _keyCtrl.text,
+          newBaseUrl: _baseCtrl.text,
+          newName: _nameCtrl.text,
+          newModel: _modelCtrl.text);
+    }
+    return true;
+  }
+
+  Future<void> _test() async {
+    final err = _validate();
+    if (err != null) {
+      _show(err, false);
+      return;
+    }
+    setState(() {
+      _testing = true;
+      _result = null;
+    });
+    final c = widget.controller;
+    String? result;
+    if (_provider == null) {
+      // 未保存的草稿先测再保存，不落盘
+      result = await c.testProviderDraft(
+        baseUrl: _baseCtrl.text,
+        apiKey: _keyCtrl.text,
+        model: _modelCtrl.text,
+      );
+    } else {
+      if (!_save()) {
+        setState(() => _testing = false);
+        return;
+      }
+      result = await c.testProvider(_provider!.id);
+    }
+    if (!mounted) return;
+    setState(() => _testing = false);
+    _show(result == null ? '连接成功' : '测试失败：$result', result == null);
+  }
+
+  Future<void> _fetchModels() async {
+    final err = _validate();
+    if (err != null) {
+      _show(err, false);
+      return;
+    }
+    setState(() {
+      _fetching = true;
+      _result = null;
+    });
+    final c = widget.controller;
+    List<String> options;
+    String? fetchErr;
+    if (_provider == null) {
+      final (list, e) = await c.fetchModelsDraft(
+          baseUrl: _baseCtrl.text, apiKey: _keyCtrl.text);
+      options = list;
+      fetchErr = e;
+    } else {
+      if (!_save()) {
+        setState(() => _fetching = false);
+        return;
+      }
+      fetchErr = await c.refreshProviderModels(_provider!.id);
+      options = c.getModelOptions(_provider!.id);
+    }
+    if (!mounted) return;
+    setState(() {
+      _fetching = false;
+      if (fetchErr == null) _modelOptions = options;
+    });
+    _show(
+        fetchErr == null
+            ? '已拉取 ${_modelOptions.length} 个模型，点下方模型可选为默认'
+            : '拉取失败：$fetchErr',
+        fetchErr == null);
+  }
+
+  void _deleteKey() {
+    final p = _provider;
+    if (p != null) widget.controller.deleteProviderKey(p.id);
+    setState(() => _keyCtrl.clear());
+    _show('已删除 Key，供应商保留', true);
+  }
+
+  Future<void> _deleteProvider() async {
+    final c = widget.controller;
+    final p = _provider;
+    final name = _nameCtrl.text.trim().isEmpty ? '该供应商' : _nameCtrl.text.trim();
+    final used = p == null
+        ? 0
+        : c.members.where((m) => m.providerId == p.id).length +
+            (c.host.providerId == p.id ? 1 : 0);
+    final ok = await showIosConfirm(context,
+        title: '删除供应商「$name」',
+        content: used > 0
+            ? '将删除整个供应商（不是只删 Key）。有 $used 位成员正在使用它，删除后这些成员将切到剩余的供应商，没有剩余则需重新选择。之后可从「添加供应商」的预置里重新添加。确定继续？'
+            : '将删除整个供应商（不是只删 Key）。之后可从「添加供应商」的预置里重新添加。确定继续？',
+        confirmLabel: '删除');
+    if (ok == true && mounted) {
+      if (p != null) c.deleteProvider(p.id);
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('已删除供应商「$name」')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+    final p = _provider;
+    final related = p == null
+        ? <MemberConfig>[]
+        : [
+            if (c.host.providerId == p.id) c.host,
+            ...c.members.where((m) => m.providerId == p.id),
+          ];
+    return Scaffold(
+      appBar: AppBar(title: Text(p == null ? '添加供应商' : '编辑供应商')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+        children: [
+          TextField(
+            controller: _nameCtrl,
+            decoration: const InputDecoration(
+                labelText: '供应商名称', hintText: '如 dl.new / Kimi / 我的中转'),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _baseCtrl,
+            keyboardType: TextInputType.text,
+            decoration: const InputDecoration(
+              labelText: '接口地址（Base URL）',
+              hintText: 'https://api.dl.new/v1',
+            ),
+          ),
+          const SizedBox(height: 12),
+          _MaskedKeyField(
+            controller: _keyCtrl,
+            decoration: const InputDecoration(
+              labelText: 'API Key',
+              hintText: '仅存本机',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _modelCtrl,
+            decoration: const InputDecoration(
+              labelText: '默认模型 ID',
+              hintText: '如 deepseek-chat',
+            ),
+          ),
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: _fetching ? null : _fetchModels,
+            icon: _fetching
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.sync_rounded, size: 18),
+            label: Text(_fetching
+                ? '正在拉取模型列表…'
+                : (_modelOptions.isNotEmpty
+                    ? '在线刷新模型列表（已同步 ${_modelOptions.length} 个）'
+                    : '在线拉取模型列表')),
+          ),
+          if (_modelOptions.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final m in _modelOptions.take(30))
+                  IosChip(
+                    label: m,
+                    selected: _modelCtrl.text.trim() == m,
+                    onTap: () => setState(() => _modelCtrl.text = m),
+                  ),
+              ],
+            ),
+          ],
+          if (related.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text('正在使用它的成员',
+                style: TextStyle(
+                    fontSize: 12.5,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            const SizedBox(height: 8),
+            for (final ent in related)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: OutlinedButton(
+                  onPressed: () => setState(() => _modelCtrl.text = ent.model),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('${ent.name}${ent.isHost ? "（主持）" : ""}'),
+                      Flexible(
+                        child: Text(ent.model,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontFamily: 'monospace', fontSize: 12.5)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+          if (_result != null) ...[
+            const SizedBox(height: 14),
+            Text(_result!,
+                style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.5,
+                    color: _resultOk
+                        ? const Color(0xFF34C759)
+                        : const Color(0xFFFF3B30))),
+          ],
+          const SizedBox(height: 18),
+          Row(children: [
+            Expanded(
+              child: FilledButton(
+                onPressed: () {
+                  if (_save()) _show('已保存', true);
+                },
+                child: const Text('保存'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _testing ? null : _test,
+                child: Text(_testing ? '测试中…' : '测试连接'),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              if (p != null && p.keyLink.isNotEmpty)
+                TextButton(
+                  onPressed: () => launchUrl(Uri.parse(p.keyLink),
+                      mode: LaunchMode.externalApplication),
+                  child: const Text('拿 Key ↗', style: TextStyle(fontSize: 12.5)),
+                )
+              else
+                const SizedBox.shrink(),
+              TextButton(
+                style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFFFF3B30)),
+                onPressed: _deleteKey,
+                child: const Text('删除 Key', style: TextStyle(fontSize: 12.5)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFFFF3B30),
+              side: const BorderSide(color: Color(0xFFFF3B30)),
+            ),
+            onPressed: _deleteProvider,
+            icon: const Icon(Icons.delete_outline_rounded, size: 18),
+            label: const Text('删除供应商'),
+          ),
+        ],
+      ),
+    );
+  }
+}

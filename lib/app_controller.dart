@@ -734,13 +734,16 @@ class AppController extends ChangeNotifier {
       final b = newBaseUrl.trim();
       p.baseUrl = b.isNotEmpty ? b : p.defaultBaseUrl;
     }
-    if (p.isCustom && newName != null && newName.trim().isNotEmpty) {
+    if (newName != null && newName.trim().isNotEmpty) {
       p.name = newName.trim();
       p.shortName = p.name.substring(
           0, p.name.length >= 2 && RegExp(r'^[A-Za-z]').hasMatch(p.name) ? 2 : 1);
     }
-    if (p.isCustom && newModel != null && newModel.trim().isNotEmpty) {
-      p.modelPresets = [newModel.trim()];
+    if (newModel != null && newModel.trim().isNotEmpty) {
+      p.modelPresets = [
+        newModel.trim(),
+        ...p.modelPresets.where((e) => e != newModel.trim()),
+      ];
     }
     if (changedKey) _invalidateProviderStatus(pid);
     _persistConfig();
@@ -754,6 +757,30 @@ class AppController extends ChangeNotifier {
     _invalidateProviderStatus(pid);
     _persistConfig();
     notifyListeners();
+  }
+
+  /// 添加供应商弹窗里保存前先测：用填写的地址/Key/模型直接测，不落盘。
+  /// 返回 null 表示连接成功，否则为错误信息。
+  Future<String?> testProviderDraft({
+    required String baseUrl,
+    required String apiKey,
+    required String model,
+  }) async {
+    try {
+      await ApiService.chatCompletion(
+        baseUrl: baseUrl.trim(),
+        apiKey: apiKey.trim(),
+        model: model.trim(),
+        providerId: 'custom',
+        messages: const [
+          {'role': 'user', 'content': '回复OK'}
+        ],
+        timeout: const Duration(seconds: 25),
+      );
+      return null;
+    } catch (e) {
+      return e.toString();
+    }
   }
 
   Future<String?> testProvider(String pid) async {
@@ -808,6 +835,23 @@ class AppController extends ChangeNotifier {
       return [...p.modelPresets, ...rest];
     }
     return p.modelPresets;
+  }
+
+  /// 添加供应商编辑页保存前在线拉取模型：用填写的地址/Key，不落盘。
+  Future<(List<String>, String?)> fetchModelsDraft({
+    required String baseUrl,
+    required String apiKey,
+  }) async {
+    try {
+      final list = await ApiService.fetchModels(
+        baseUrl: baseUrl.trim(),
+        apiKey: apiKey.trim(),
+        providerId: 'custom',
+      );
+      return (list, null);
+    } catch (e) {
+      return (<String>[], e.toString());
+    }
   }
 
   Future<String?> refreshProviderModels(String pid) async {
