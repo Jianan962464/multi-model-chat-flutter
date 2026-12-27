@@ -39,6 +39,18 @@ class AppController extends ChangeNotifier {
   String dispatchContent = '';
   Map<String, bool> dispatchSelected = {};
   Map<String, String> dispatchRoles = {};
+  List<ChatAttachment> dispatchAttachments = [];
+
+  void addDispatchAttachments(List<ChatAttachment> items) {
+    dispatchAttachments = [...dispatchAttachments, ...items].take(6).toList();
+    notifyListeners();
+  }
+
+  void removeDispatchAttachment(int index) {
+    if (index < 0 || index >= dispatchAttachments.length) return;
+    dispatchAttachments = [...dispatchAttachments]..removeAt(index);
+    notifyListeners();
+  }
   List<RolePreset> customRoles = [];
   List<RolePreset> get allRoles => [...kRolePresets, ...customRoles];
   RolePreset? roleByName(String name) {
@@ -1344,7 +1356,11 @@ class AppController extends ChangeNotifier {
     final content = dispatchContent.trim();
     final selected =
         enabledMembers.where((m) => dispatchSelected[m.id] == true).toList();
-    if (title.isEmpty || content.isEmpty || selected.isEmpty) return null;
+    if (title.isEmpty ||
+        (content.isEmpty && dispatchAttachments.isEmpty) ||
+        selected.isEmpty) {
+      return null;
+    }
     if (runningTaskCount >= maxConcurrentTasks) {
       lastDispatchError = '同时最多跑 $maxConcurrentTasks 单，等一单完成再派';
       notifyListeners();
@@ -1358,6 +1374,7 @@ class AppController extends ChangeNotifier {
       content: content,
       createdAt: DateTime.now().millisecondsSinceEpoch,
       running: true,
+      attachments: List.of(dispatchAttachments),
       results: selected
           .map((m) => TaskResultItem(
                 memberId: m.id,
@@ -1371,52 +1388,82 @@ class AppController extends ChangeNotifier {
     tasks.insert(0, task);
     dispatchTitle = '';
     dispatchContent = '';
+    dispatchAttachments = [];
     _persistTasks();
     notifyListeners();
-    // 后台并行执行，不阻塞下一单派发
-    unawaited(_runTask(task, selected, title, content));
+    unawaited(_runTask(task));
     return task;
   }
 
-  Future<void> _runTask(TaskArchive task, List<MemberConfig> selected,
-      String title, String content) async {
-    await Future.wait(List.generate(selected.length, (i) async {
-      final m = selected[i];
-      final slot = task.results[i];
-      final preset = roleByName(slot.role);
-      final sys = preset != null
-          ? '你是 ${m.name}，本次派活任务你担任「${preset.name}」角色。\n${preset.promptText}\n请严格按上述角色定义，用简体中文作答；只做本角色的事，不越界。'
-          : '你是 ${m.name}，本次派活任务你负责「${slot.role}」视角。请围绕该视角用简体中文输出结构清晰的观点。';
-      try {
-        final reply = await ApiService.chatCompletion(
-          baseUrl: getMemberBaseUrl(m),
-          apiKey: getEffectiveKey(m),
-          model: m.model,
-          providerId: m.providerId,
-          messages: [
-            {'role': 'system', 'content': sys},
-            {'role': 'user', 'content': '任务标题：$title\n\n任务内容：\n$content'},
-          ],
-        );
-        slot.state = MsgState.done;
-        slot.content = reply;
-        _setEntityStatus(m.id, 'green');
-        _recordStat(m.id);
-      } catch (e) {
-        slot.state = MsgState.error;
-        slot.error = e.toString();
-        if (getEffectiveKey(m).isNotEmpty) _setEntityStatus(m.id, 'red');
-      }
+  dynamic _taskUserContent(TaskArchive task) {
+    final body = task.content.isEmpty ? '请结合附件完成任务。' : task.content;
+    return _apiUserContent(
+      ChatMessage(
+        id: task.id,
+        role: 'user',
+        senderId: 'user',
+        senderName: '001',
+        content: '任务标题：${task.title}\n\n任务内容：\n$body',
+        ts: task.createdAt,
+        attachments: task.attachments,
+      ),
+      includeImages: true,
+    );
+  }
+
+  Future<void> _runMemberSlot(TaskArchive task, TaskResultItem slot) async {
+    final m = getEntity(slot.memberId);
+    slot.state = MsgState.pending;
+    slot.error = '';
+    slot.startedAt = DateTime.now().millisecondsSinceEpoch;
+    slot.finishedAt = 0;
+    _persistTasks();
+    notifyListeners();
+    if (m == null) {
+      slot.state = MsgState.error;
+      slot.error = '成员已删除，无法执行';
+      slot.finishedAt = DateTime.now().millisecondsSinceEpoch;
       _persistTasks();
       notifyListeners();
-    }));
+      return;
+    }
+    final preset = roleByName(slot.role);
+    final sys = preset != null
+        ? '你是 ${m.name}，本次派活任务你担任「${preset.name}」角色。\n${preset.promptText}\n请严格按上述角色定义，用简体中文作答；只做本角色的事，不越界。'
+        : '你是 ${m.name}，本次派活任务你负责「${slot.role}」视角。请围绕该视角用简体中文输出结构清晰的观点。';
+    try {
+      final reply = await ApiService.chatCompletion(
+        baseUrl: getMemberBaseUrl(m),
+        apiKey: getEffectiveKey(m),
+        model: m.model,
+        providerId: m.providerId,
+        messages: [
+          {'role': 'system', 'content': sys},
+          {'role': 'user', 'content': _taskUserContent(task)},
+        ],
+      );
+      slot.state = MsgState.done;
+      slot.content = reply;
+      slot.error = '';
+      _setEntityStatus(m.id, 'green');
+      _recordStat(m.id);
+    } catch (e) {
+      slot.state = MsgState.error;
+      slot.error = e.toString();
+      if (getEffectiveKey(m).isNotEmpty) _setEntityStatus(m.id, 'red');
+    }
+    slot.finishedAt = DateTime.now().millisecondsSinceEpoch;
+    _persistTasks();
+    notifyListeners();
+  }
 
-    // Host summary verdict
+  Future<void> _runHostSummary(TaskArchive task) async {
     task.hostSummary = TaskResultItem(
       memberId: 'host',
       memberName: host.name,
       role: '主持汇总裁定',
       state: MsgState.pending,
+      startedAt: DateTime.now().millisecondsSinceEpoch,
     );
     _persistTasks();
     notifyListeners();
@@ -1426,6 +1473,9 @@ class AppController extends ChangeNotifier {
           ? '【${r.memberName} · ${r.role}】\n${r.content}'
           : '【${r.memberName} · ${r.role}】未完成（${r.error}）';
     }).join('\n\n');
+    final attachNote = task.attachments.isEmpty
+        ? ''
+        : '\n附件：${task.attachments.map((a) => a.name).join('、')}';
 
     try {
       final sum = await ApiService.chatCompletion(
@@ -1441,12 +1491,14 @@ class AppController extends ChangeNotifier {
           },
           {
             'role': 'user',
-            'content': '任务标题：$title\n任务内容：$content\n\n各成员结果：\n$digest'
+            'content':
+                '任务标题：${task.title}\n任务内容：${task.content}$attachNote\n\n各成员结果：\n$digest'
           }
         ],
       );
       task.hostSummary!.state = MsgState.done;
       task.hostSummary!.content = sum;
+      task.hostSummary!.error = '';
       _setEntityStatus('host', 'green');
       _recordStat('host');
     } catch (e) {
@@ -1454,11 +1506,94 @@ class AppController extends ChangeNotifier {
       task.hostSummary!.error = e.toString();
       if (getEffectiveKey(host).isNotEmpty) _setEntityStatus('host', 'red');
     }
+    task.hostSummary!.finishedAt = DateTime.now().millisecondsSinceEpoch;
+    _persistTasks();
+    notifyListeners();
+  }
 
+  void _finishTask(TaskArchive task) {
     task.running = false;
     _persistTasks();
     notifyListeners();
     unawaited(_notifyTaskDone(task));
+  }
+
+  Future<void> _runTask(TaskArchive task) async {
+    await Future.wait(
+        task.results.map((slot) => _runMemberSlot(task, slot)));
+    await _runHostSummary(task);
+    _finishTask(task);
+  }
+
+  TaskArchive? _taskById(String id) =>
+      tasks.where((t) => t.id == id).firstOrNull;
+
+  /// 真重试单个失败成员：重新调用该成员，完成后重新汇总。
+  Future<bool> retryTaskResult(String taskId, String memberId) async {
+    final task = _taskById(taskId);
+    if (task == null) return false;
+    final slot =
+        task.results.where((r) => r.memberId == memberId).firstOrNull;
+    if (slot == null || slot.state == MsgState.pending) return false;
+    if (!task.running && runningTaskCount >= maxConcurrentTasks) {
+      lastDispatchError = '同时最多跑 $maxConcurrentTasks 单，等一单完成再重试';
+      notifyListeners();
+      return false;
+    }
+    task.running = true;
+    slot.content = '';
+    _persistTasks();
+    notifyListeners();
+    await _runMemberSlot(task, slot);
+    await _runHostSummary(task);
+    _finishTask(task);
+    return true;
+  }
+
+  /// 真重试主持汇总。
+  Future<bool> retryTaskHostSummary(String taskId) async {
+    final task = _taskById(taskId);
+    if (task == null || task.hostSummary?.state == MsgState.pending) {
+      return false;
+    }
+    if (!task.running && runningTaskCount >= maxConcurrentTasks) {
+      lastDispatchError = '同时最多跑 $maxConcurrentTasks 单，等一单完成再重试';
+      notifyListeners();
+      return false;
+    }
+    task.running = true;
+    _persistTasks();
+    notifyListeners();
+    await _runHostSummary(task);
+    _finishTask(task);
+    return true;
+  }
+
+  /// 真重试全部失败项（成员并行，汇总最后重跑）。
+  Future<bool> retryAllFailedTask(String taskId) async {
+    final task = _taskById(taskId);
+    if (task == null || task.running) return false;
+    final failed =
+        task.results.where((r) => r.state == MsgState.error).toList();
+    final hostFailed = task.hostSummary?.state == MsgState.error;
+    if (failed.isEmpty && !hostFailed) return false;
+    if (runningTaskCount >= maxConcurrentTasks) {
+      lastDispatchError = '同时最多跑 $maxConcurrentTasks 单，等一单完成再重试';
+      notifyListeners();
+      return false;
+    }
+    task.running = true;
+    for (final slot in failed) {
+      slot.content = '';
+    }
+    _persistTasks();
+    notifyListeners();
+    if (failed.isNotEmpty) {
+      await Future.wait(failed.map((slot) => _runMemberSlot(task, slot)));
+    }
+    await _runHostSummary(task);
+    _finishTask(task);
+    return true;
   }
 
   bool deleteTask(String id) {
@@ -1532,6 +1667,9 @@ class AppController extends ChangeNotifier {
       ..writeln()
       ..writeln('## 任务内容')
       ..writeln(t.content);
+    for (final a in t.attachments) {
+      buf.writeln('（附件：${a.name}）');
+    }
     if (t.hostSummary != null && t.hostSummary!.content.isNotEmpty) {
       buf
         ..writeln()

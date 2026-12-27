@@ -335,6 +335,8 @@ class TaskResultItem {
   MsgState state;
   String content;
   String error;
+  int startedAt;
+  int finishedAt;
 
   TaskResultItem({
     required this.memberId,
@@ -343,6 +345,8 @@ class TaskResultItem {
     this.state = MsgState.pending,
     this.content = '',
     this.error = '',
+    this.startedAt = 0,
+    this.finishedAt = 0,
   });
 
   Map<String, dynamic> toJson() => {
@@ -352,6 +356,8 @@ class TaskResultItem {
         'state': state.name,
         'content': content,
         'error': error,
+        'startedAt': startedAt,
+        'finishedAt': finishedAt,
       };
 
   factory TaskResultItem.fromJson(Map<String, dynamic> j) => TaskResultItem(
@@ -364,6 +370,8 @@ class TaskResultItem {
         ),
         content: j['content'] as String? ?? '',
         error: j['error'] as String? ?? '',
+        startedAt: (j['startedAt'] as num?)?.toInt() ?? 0,
+        finishedAt: (j['finishedAt'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -375,6 +383,7 @@ class TaskArchive {
   bool running;
   List<TaskResultItem> results;
   TaskResultItem? hostSummary;
+  List<ChatAttachment> attachments;
 
   TaskArchive({
     required this.id,
@@ -384,7 +393,22 @@ class TaskArchive {
     this.running = false,
     required this.results,
     this.hostSummary,
+    this.attachments = const [],
   });
+
+  int get doneCount => results.where((r) => r.state == MsgState.done).length;
+  int get errorCount => results.where((r) => r.state == MsgState.error).length;
+  int get pendingCount =>
+      results.where((r) => r.state == MsgState.pending).length;
+  bool get hasFailed =>
+      errorCount > 0 || hostSummary?.state == MsgState.error;
+  double get progress {
+    final total = results.length + 1; // +1 主持汇总
+    var done = doneCount + errorCount;
+    final hs = hostSummary;
+    if (hs != null && hs.state != MsgState.pending) done++;
+    return total == 0 ? 0 : done / total;
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -394,6 +418,7 @@ class TaskArchive {
         'running': running,
         'results': results.map((e) => e.toJson()).toList(),
         'hostSummary': hostSummary?.toJson(),
+        'attachments': attachments.map((e) => e.toJson()).toList(),
       };
 
   factory TaskArchive.fromJson(Map<String, dynamic> j) => TaskArchive(
@@ -408,6 +433,13 @@ class TaskArchive {
         hostSummary: j['hostSummary'] is Map
             ? TaskResultItem.fromJson(Map<String, dynamic>.from(j['hostSummary'] as Map))
             : null,
+        attachments: (j['attachments'] is List)
+            ? (j['attachments'] as List)
+                .whereType<Map>()
+                .map((e) =>
+                    ChatAttachment.fromJson(Map<String, dynamic>.from(e)))
+                .toList()
+            : const [],
       );
 }
 
