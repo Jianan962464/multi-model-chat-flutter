@@ -428,7 +428,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ],
                       const SizedBox(height: 12),
-                      _MaskedKeyField(
+                      _PlainKeyField(
                         controller: keyCtrl,
                         decoration: InputDecoration(
                           labelText: providerId == 'custom'
@@ -1013,77 +1013,34 @@ class _MemberRow extends StatelessWidget {
   }
 }
 
-/// Key 输入：正常键盘（不用密码键盘类型，避免触发系统安全键盘），
-/// 显示只遮掩为圆点，真实值存外部 controller。
-class _MaskedKeyField extends StatefulWidget {
+/// Key 输入：普通明文输入框，正常键盘，可调剪切板粘贴。
+/// 全软件禁用安全键盘：不用 obscureText/密码键盘类型，不遮掩。
+class _PlainKeyField extends StatelessWidget {
   final TextEditingController controller;
   final InputDecoration decoration;
-  const _MaskedKeyField({required this.controller, required this.decoration});
-
-  @override
-  State<_MaskedKeyField> createState() => _MaskedKeyFieldState();
-}
-
-class _MaskedKeyFieldState extends State<_MaskedKeyField> {
-  late final TextEditingController _display;
-  String _real = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _real = widget.controller.text;
-    _display = TextEditingController(text: '•' * _real.length);
-  }
-
-  @override
-  void dispose() {
-    _display.dispose();
-    super.dispose();
-  }
-
-  void _onChanged(String newDisplay) {
-    final oldDisplay = '•' * _real.length;
-    var prefix = 0;
-    while (prefix < oldDisplay.length &&
-        prefix < newDisplay.length &&
-        oldDisplay[prefix] == newDisplay[prefix]) {
-      prefix++;
-    }
-    var suffix = 0;
-    while (suffix < oldDisplay.length - prefix &&
-        suffix < newDisplay.length - prefix &&
-        oldDisplay[oldDisplay.length - 1 - suffix] ==
-            newDisplay[newDisplay.length - 1 - suffix]) {
-      suffix++;
-    }
-    final inserted =
-        newDisplay.substring(prefix, newDisplay.length - suffix);
-    _real = _real.substring(0, prefix) +
-        inserted +
-        _real.substring(_real.length - suffix);
-    widget.controller.text = _real;
-    final masked = '•' * _real.length;
-    _display.value = TextEditingValue(
-      text: masked,
-      selection: TextSelection.collapsed(offset: prefix + inserted.length),
-    );
-  }
+  const _PlainKeyField({required this.controller, required this.decoration});
 
   @override
   Widget build(BuildContext context) {
     return TextField(
-      controller: _display,
+      controller: controller,
       keyboardType: TextInputType.text,
+      obscureText: false,
       autocorrect: false,
-      enableSuggestions: false,
-      decoration: widget.decoration,
-      onChanged: _onChanged,
+      enableSuggestions: true,
+      enableInteractiveSelection: true,
+      smartDashesType: SmartDashesType.disabled,
+      smartQuotesType: SmartQuotesType.disabled,
+      contextMenuBuilder: (context, editableTextState) =>
+          AdaptiveTextSelectionToolbar.editableText(
+              editableTextState: editableTextState),
+      decoration: decoration,
     );
   }
 }
 
 /// 供应商编辑：设置页折叠卡内展开，紧凑版。
-/// 名称/接口地址/Key（正常键盘只遮掩）/默认模型、拉模型、
+/// 名称/接口地址/Key（正常键盘）/默认模型、拉模型、
 /// 测试、保存、删除 Key、删除供应商。
 class _ProviderEditorInline extends StatefulWidget {
   final AppController controller;
@@ -1262,7 +1219,7 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
     });
     _show(
         fetchErr == null
-            ? '已拉取 ${_modelOptions.length} 个模型，点下方模型可选为默认'
+            ? '已拉取 ${_modelOptions.length} 个模型，点默认模型框滑动选择'
             : '拉取失败：$fetchErr',
         fetchErr == null);
   }
@@ -1349,7 +1306,7 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
             ),
           ),
           const SizedBox(height: 10),
-          _MaskedKeyField(
+          _PlainKeyField(
             controller: _keyCtrl,
             decoration: dense.copyWith(
               labelText: 'API Key',
@@ -1357,12 +1314,42 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
             ),
           ),
           const SizedBox(height: 10),
-          TextField(
+          DropdownMenu<String>(
             controller: _modelCtrl,
-            decoration: dense.copyWith(
-              labelText: '默认模型',
-              hintText: '如 deepseek-chat',
+            expandedInsets: EdgeInsets.zero,
+            menuHeight: 280,
+            enableFilter: true,
+            requestFocusOnTap: true,
+            label: const Text('默认模型'),
+            hintText: '如 deepseek-chat',
+            inputDecorationTheme: InputDecorationTheme(
+              isDense: true,
+              filled: true,
+              fillColor: dark ? const Color(0xFF3A3A3C) : Colors.white,
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none),
+              enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(
+                    color: Theme.of(context).colorScheme.primary, width: 1.2),
+              ),
             ),
+            dropdownMenuEntries: [
+              for (final m in <String>{
+                if (_modelCtrl.text.trim().isNotEmpty) _modelCtrl.text.trim(),
+                ..._modelOptions,
+              })
+                DropdownMenuEntry<String>(value: m, label: m),
+            ],
+            onSelected: (v) {
+              if (v != null) setState(() => _modelCtrl.text = v);
+            },
           ),
           const SizedBox(height: 10),
           OutlinedButton.icon(
@@ -1379,21 +1366,6 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
                     ? '拉取模型（已同步 ${_modelOptions.length} 个）'
                     : '拉取模型')),
           ),
-          if (_modelOptions.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final m in _modelOptions.take(18))
-                  IosChip(
-                    label: m,
-                    selected: _modelCtrl.text.trim() == m,
-                    onTap: () => setState(() => _modelCtrl.text = m),
-                  ),
-              ],
-            ),
-          ],
           if (_result != null) ...[
             const SizedBox(height: 10),
             Text(_result!,
