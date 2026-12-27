@@ -1169,7 +1169,8 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
     return true;
   }
 
-  Future<void> _test() async {
+  /// 一个按钮：先测试连接验 Key，成功再拉取模型列表。
+  Future<void> _testAndFetch() async {
     final err = _validate();
     if (err != null) {
       _show(err, false);
@@ -1180,10 +1181,9 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
       _result = null;
     });
     final c = widget.controller;
-    String? result;
+    String? testErr;
     if (_provider == null) {
-      // 未保存的草稿先测再保存，不落盘
-      result = await c.testProviderDraft(
+      testErr = await c.testProviderDraft(
         baseUrl: _baseCtrl.text,
         apiKey: _keyCtrl.text,
         model: _modelCtrl.text,
@@ -1193,24 +1193,15 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
         setState(() => _testing = false);
         return;
       }
-      result = await c.testProvider(_provider!.id);
+      testErr = await c.testProvider(_provider!.id);
     }
     if (!mounted) return;
-    setState(() => _testing = false);
-    _show(result == null ? '连接成功' : '测试失败：$result', result == null);
-  }
-
-  Future<void> _fetchModels() async {
-    final err = _validate();
-    if (err != null) {
-      _show(err, false);
+    if (testErr != null) {
+      setState(() => _testing = false);
+      _show('测试失败：$testErr', false);
       return;
     }
-    setState(() {
-      _fetching = true;
-      _result = null;
-    });
-    final c = widget.controller;
+    setState(() => _fetching = true);
     List<String> options;
     String? fetchErr;
     if (_provider == null) {
@@ -1219,22 +1210,19 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
       options = list;
       fetchErr = e;
     } else {
-      if (!_save()) {
-        setState(() => _fetching = false);
-        return;
-      }
       fetchErr = await c.refreshProviderModels(_provider!.id);
       options = c.getModelOptions(_provider!.id);
     }
     if (!mounted) return;
     setState(() {
+      _testing = false;
       _fetching = false;
       if (fetchErr == null) _modelOptions = options;
     });
     _show(
         fetchErr == null
-            ? '已拉取 ${_modelOptions.length} 个模型，点默认模型框滑动选择'
-            : '拉取失败：$fetchErr',
+            ? '连接成功，已拉取 ${_modelOptions.length} 个模型，点默认模型框滑动选择'
+            : '连接成功，但拉取模型失败：$fetchErr',
         fetchErr == null);
   }
 
@@ -1356,27 +1344,21 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: OutlinedButton(
-                onPressed: _testing ? null : _test,
-                child: Text(_testing ? '测试中…' : '测试连接'),
+              flex: 2,
+              child: OutlinedButton.icon(
+                onPressed: (_testing || _fetching) ? null : _testAndFetch,
+                icon: (_testing || _fetching)
+                    ? const SizedBox(
+                        width: 15,
+                        height: 15,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.sync_rounded, size: 17),
+                label: Text(_testing
+                    ? '测试中…'
+                    : (_fetching ? '拉取中…' : '测试连接并拉取模型')),
               ),
             ),
           ]),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: _fetching ? null : _fetchModels,
-            icon: _fetching
-                ? const SizedBox(
-                    width: 15,
-                    height: 15,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.sync_rounded, size: 17),
-            label: Text(_fetching
-                ? '拉取中…'
-                : (_modelOptions.isNotEmpty
-                    ? '拉取模型（已同步 ${_modelOptions.length} 个）'
-                    : '拉取模型')),
-          ),
           if (_result != null) ...[
             const SizedBox(height: 10),
             GestureDetector(
