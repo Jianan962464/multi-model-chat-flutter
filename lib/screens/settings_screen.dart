@@ -277,13 +277,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// 添加自定义供应商：名称、接口地址、Key、模型全自定义。
+  /// 添加供应商：先选常用预置（自动填地址和模型，只填 Key），也可完全自定义。
   void _openProviderEditor() {
     final c = widget.controller;
     final nameCtrl = TextEditingController();
     final baseCtrl = TextEditingController();
     final keyCtrl = TextEditingController();
     final modelCtrl = TextEditingController();
+    const presets = <(String, String, String)>[
+      ('dl.new', 'https://api.dl.new/v1', 'deepseek-chat'),
+      ('DeepSeek 官方', 'https://api.deepseek.com/v1', 'deepseek-chat'),
+      ('GLM 智谱', 'https://open.bigmodel.cn/api/paas/v4', 'glm-4-flash'),
+      ('Kimi 月之暗面', 'https://api.moonshot.cn/v1', 'moonshot-v1-8k'),
+      ('OpenRouter', 'https://openrouter.ai/api/v1', 'openrouter/free'),
+      ('Groq', 'https://api.groq.com/openai/v1', 'llama-3.3-70b-versatile'),
+      ('SiliconFlow 硅基流动', 'https://api.siliconflow.cn/v1',
+          'deepseek-ai/DeepSeek-V3'),
+      ('AMD', 'https://developer.amd.com.cn/radeon/api/v1', 'Qwen3.8-27B'),
+    ];
+    String? selectedPreset;
 
     showModalBottomSheet(
       context: context,
@@ -301,7 +313,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           return null;
         }
 
-        return SafeArea(
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) => SafeArea(
           child: Padding(
             padding: EdgeInsets.fromLTRB(
                 18, 0, 18, MediaQuery.of(ctx).viewInsets.bottom + 18),
@@ -314,9 +327,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       style:
                           TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
-                  Text('任意 OpenAI 兼容接口都可添加，保存后在添加/编辑成员时选用。',
+                  Text('选一个常用供应商，地址和模型自动填好，你只填 Key；也可以完全自定义。',
                       style: TextStyle(
                           fontSize: 12.5, color: Theme.of(ctx).hintColor)),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final preset in presets)
+                        IosChip(
+                          label: preset.$1,
+                          selected: selectedPreset == preset.$1,
+                          onTap: () => setSheetState(() {
+                            selectedPreset = preset.$1;
+                            nameCtrl.text = preset.$1;
+                            baseCtrl.text = preset.$2;
+                            modelCtrl.text = preset.$3;
+                          }),
+                        ),
+                      IosChip(
+                        label: '完全自定义',
+                        selected: selectedPreset == 'custom',
+                        onTap: () => setSheetState(() {
+                          selectedPreset = 'custom';
+                          nameCtrl.clear();
+                          baseCtrl.clear();
+                          modelCtrl.clear();
+                        }),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 14),
                   TextField(
                     controller: nameCtrl,
@@ -375,6 +416,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ),
+          ),
           ),
         );
       },
@@ -859,7 +901,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ]),
                   const SizedBox(height: 22),
                   Center(
-                    child: Text('翰林院 · v1.8.4',
+                    child: Text('翰林院 · v1.8.5',
                         style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
@@ -951,6 +993,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 ),
               ),
+              if (p.isCustom)
+                IconButton(
+                  tooltip: '删除供应商',
+                  icon: const Icon(Icons.delete_outline_rounded,
+                      color: Color(0xFFFF3B30)),
+                  onPressed: () => _confirmDeleteProvider(p),
+                ),
               AnimatedRotation(
                 turns: expanded ? 0.5 : 0,
                 duration: const Duration(milliseconds: 200),
@@ -1129,15 +1178,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           onPressed: () => c.deleteProviderKey(p.id),
                           child: const Text('删除 Key', style: TextStyle(fontSize: 12.5)),
                         ),
-                      if (p.isCustom)
-                        TextButton(
-                          style: TextButton.styleFrom(foregroundColor: const Color(0xFFFF3B30)),
-                          onPressed: () => _confirmDeleteProvider(p),
-                          child: const Text('删除供应商', style: TextStyle(fontSize: 12.5)),
-                        ),
                     ]),
                   ],
                 ),
+                if (p.isCustom) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFFF3B30),
+                      side: const BorderSide(color: Color(0xFFFF3B30)),
+                    ),
+                    onPressed: () => _confirmDeleteProvider(p),
+                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                    label: const Text('删除此供应商'),
+                  ),
+                ],
               ],
             ),
           ),
