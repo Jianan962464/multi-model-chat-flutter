@@ -1299,9 +1299,38 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
   @override
   Widget build(BuildContext context) {
     final p = _provider;
-    const dense = InputDecoration(isDense: true);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final dense = InputDecoration(
+      isDense: true,
+      filled: true,
+      fillColor: dark ? const Color(0xFF3A3A3C) : Colors.white,
+      contentPadding:
+          const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide.none),
+      enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide.none),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide:
+            BorderSide(color: Theme.of(context).colorScheme.primary, width: 1.2),
+      ),
+    );
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 2, 12, 14),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF2C2C2E) : const Color(0xFFF7F7FA),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+            color: Theme.of(context)
+                .colorScheme
+                .outlineVariant
+                .withValues(alpha: dark ? 0.35 : 0.55),
+            width: 0.7),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1310,7 +1339,7 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
             decoration: dense.copyWith(
                 labelText: '名称', hintText: '如 dl.new / Kimi'),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           TextField(
             controller: _baseCtrl,
             keyboardType: TextInputType.text,
@@ -1319,7 +1348,7 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
               hintText: 'https://api.dl.new/v1',
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           _MaskedKeyField(
             controller: _keyCtrl,
             decoration: dense.copyWith(
@@ -1327,7 +1356,7 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
               hintText: '仅存本机',
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           TextField(
             controller: _modelCtrl,
             decoration: dense.copyWith(
@@ -1335,7 +1364,7 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
               hintText: '如 deepseek-chat',
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: _fetching ? null : _fetchModels,
             icon: _fetching
@@ -1351,7 +1380,7 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
                     : '拉取模型')),
           ),
           if (_modelOptions.isNotEmpty) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Wrap(
               spacing: 6,
               runSpacing: 6,
@@ -1366,7 +1395,7 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
             ),
           ],
           if (_result != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Text(_result!,
                 style: TextStyle(
                     fontSize: 12.5,
