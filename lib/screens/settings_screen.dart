@@ -1345,6 +1345,24 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
             },
           ),
           const SizedBox(height: 10),
+          Row(children: [
+            Expanded(
+              child: FilledButton(
+                onPressed: () {
+                  if (_save()) _show('已保存', true);
+                },
+                child: const Text('保存'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _testing ? null : _test,
+                child: Text(_testing ? '测试中…' : '测试连接'),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: _fetching ? null : _fetchModels,
             icon: _fetching
@@ -1379,23 +1397,6 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
             ),
           ],
           const SizedBox(height: 10),
-          Row(children: [
-            Expanded(
-              child: FilledButton(
-                onPressed: () {
-                  if (_save()) _show('已保存', true);
-                },
-                child: const Text('保存'),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton(
-                onPressed: _testing ? null : _test,
-                child: Text(_testing ? '测试中…' : '测试连接'),
-              ),
-            ),
-          ]),
           if (p != null && p.keyLink.isNotEmpty)
             Align(
               alignment: Alignment.centerLeft,
