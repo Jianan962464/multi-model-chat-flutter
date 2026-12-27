@@ -15,6 +15,7 @@ class AppController extends ChangeNotifier {
   bool hostSummaryEnabled = true;
 
   late Map<String, ProviderConfig> providers;
+  Set<String> deletedBuiltinProviders = {}; // 用户删除的内置供应商，重启不复活，可从预置重新添加
   late MemberConfig host;
   late List<MemberConfig> members;
 
@@ -180,12 +181,24 @@ class AppController extends ChangeNotifier {
         }
       }
 
+      if (cfg['deletedProviders'] is List) {
+        deletedBuiltinProviders = (cfg['deletedProviders'] as List)
+            .map((e) => e.toString())
+            .where((e) => e == 'amd' || e == 'openrouter')
+            .toSet();
+        for (final id in deletedBuiltinProviders) {
+          providers.remove(id);
+        }
+      }
+
       if (cfg['host'] is Map) {
         final hm = Map<String, dynamic>.from(cfg['host'] as Map);
         host.model = hm['model'] as String? ?? host.model;
         host.independentKey = hm['independentKey'] as String? ?? '';
         final hp = hm['providerId'] as String? ?? '';
-        if (hp == 'custom' || providers.containsKey(hp)) host.providerId = hp;
+        host.providerId = (hp == 'custom' || providers.containsKey(hp))
+            ? hp
+            : (providers.isNotEmpty ? providers.keys.first : 'custom');
         host.customBaseUrl = hm['customBaseUrl'] as String? ?? '';
         final hn = hm['name'] as String? ?? '';
         if (hn.isNotEmpty) {
@@ -233,6 +246,19 @@ class AppController extends ChangeNotifier {
           }
         }
       }
+    }
+
+    // 成员指向已删除的供应商时切到现有供应商，避免悬空
+    for (final m in members) {
+      if (m.providerId != 'custom' && !providers.containsKey(m.providerId)) {
+        m.providerId = providers.isNotEmpty ? providers.keys.first : 'custom';
+        if (m.providerId == 'custom') m.customBaseUrl = '';
+      }
+    }
+    if (host.providerId != 'custom' &&
+        !providers.containsKey(host.providerId)) {
+      host.providerId = providers.isNotEmpty ? providers.keys.first : 'custom';
+      if (host.providerId == 'custom') host.customBaseUrl = '';
     }
 
     final groupsList = storage.getJsonList(StorageService.kGroups);
@@ -352,6 +378,7 @@ class AppController extends ChangeNotifier {
         'hostSummaryEnabled': hostSummaryEnabled,
         'host': host.toJson(),
         'providers': providers.map((k, v) => MapEntry(k, v.toJson())),
+        'deletedProviders': deletedBuiltinProviders.toList(),
         'members': members.map((e) => e.toJson()).toList(),
       });
 
@@ -583,6 +610,46 @@ class AppController extends ChangeNotifier {
     required String model,
   }) {
     final trimmed = name.trim();
+    // 从预置重新添加已删除的内置供应商时，恢复其内置身份（徽标/拿Key链接/模型预置）
+    final builtinId = (trimmed == 'AMD' || trimmed == 'AMD Token Factory') &&
+            baseUrl.contains('amd.com.cn')
+        ? 'amd'
+        : (trimmed == 'OpenRouter' && baseUrl.contains('openrouter.ai')
+            ? 'openrouter'
+            : null);
+    if (builtinId != null && !providers.containsKey(builtinId)) {
+      final isAmd = builtinId == 'amd';
+      providers[builtinId] = ProviderConfig(
+        id: builtinId,
+        name: isAmd ? 'AMD Token Factory' : 'OpenRouter',
+        shortName: isAmd ? 'AMD' : 'OR',
+        badgeColorValue: isAmd ? 0xFFEF4444 : 0xFF10B981,
+        defaultBaseUrl: isAmd
+            ? 'https://developer.amd.com.cn/radeon/api/v1'
+            : 'https://openrouter.ai/api/v1',
+        baseUrl: baseUrl.trim(),
+        keyPlaceholder: isAmd ? '粘贴以 rc- 开头的 Key' : '粘贴以 sk-or- 开头的 Key',
+        keyLink:
+            isAmd ? 'https://developer.amd.com.cn' : 'https://openrouter.ai/keys',
+        apiKey: apiKey.trim(),
+        modelPresets: [
+          model.trim(),
+          ...(isAmd
+              ? const ['GLM-5.3-Flash', 'DeepSeek-V4.1-Flash', 'Qwen3.8-27B']
+              : const [
+                  'openrouter/free',
+                  'z-ai/glm-5.3:free',
+                  'nvidia/nemotron-3-ultra-550b-a55b:free',
+                  'google/gemma-4-31b-it:free',
+                  'nvidia/nemotron-3.5-lightning:free',
+                ]),
+        ].where((e) => e.isNotEmpty).toSet().toList(),
+      );
+      deletedBuiltinProviders.remove(builtinId);
+      _persistConfig();
+      notifyListeners();
+      return builtinId;
+    }
     const palette = [
       0xFF0EA5E9, 0xFF8B5CF6, 0xFFEC4899, 0xFFF97316,
       0xFF14B8A6, 0xFF6366F1, 0xFFD97706, 0xFF64748B,
@@ -613,24 +680,38 @@ class AppController extends ChangeNotifier {
     return p.id;
   }
 
-  /// 删除自定义供应商；正在使用它的成员切回 AMD 通道。
+  /// 删除整个供应商（含内置 AMD/OpenRouter，不是只删 Key）；
+  /// 正在使用它的成员切到剩余的第一个供应商，没有剩余则切自定义接口。
+  /// 内置供应商删除后重启不复活，可从添加供应商的预置里重新添加。
   bool deleteProvider(String pid) {
     final p = providers[pid];
-    if (p == null || !p.isCustom) return false;
+    if (p == null) return false;
     providers.remove(pid);
+    if (pid == 'amd' || pid == 'openrouter') {
+      deletedBuiltinProviders.add(pid);
+    }
     fetchedModels.remove(pid);
-    if (host.providerId == pid) {
-      host.providerId = 'amd';
-      host.customBaseUrl = '';
-      statusMap.remove('host');
+    final fallback = providers.isNotEmpty ? providers.keys.first : 'custom';
+    final fallbackModel = fallback == 'custom'
+        ? null
+        : (providers[fallback]!.modelPresets.isNotEmpty
+            ? providers[fallback]!.modelPresets.first
+            : null);
+    void reassign(MemberConfig m) {
+      m.providerId = fallback;
+      if (fallback == 'custom') {
+        m.customBaseUrl = '';
+      } else if (fallbackModel != null) {
+        m.model = fallbackModel;
+      }
+      statusMap.remove(m.id);
+    }
+
+    if (host.providerId == pid) reassign(host);
+    for (final m in members) {
+      if (m.providerId == pid) reassign(m);
     }
     storage.setJson('mmchat_fetched_models_v1', fetchedModels);
-    for (final m in members) {
-      if (m.providerId == pid) {
-        m.providerId = 'amd';
-        statusMap.remove(m.id);
-      }
-    }
     _persistStatus();
     _persistConfig();
     notifyListeners();

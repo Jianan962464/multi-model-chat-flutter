@@ -296,8 +296,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final ok = await showIosConfirm(context,
         title: '删除供应商「${p.name}」',
         content: used > 0
-            ? '有 $used 位成员正在使用它，删除后这些成员将切回 AMD 通道。确定继续？'
-            : '将删除该供应商及其 Key。确定继续？',
+            ? '将删除整个供应商（不是只删 Key）。有 $used 位成员正在使用它，删除后这些成员将切到剩余的供应商，没有剩余则需重新选择。之后可从「添加供应商」的预置里重新添加。确定继续？'
+            : '将删除整个供应商（不是只删 Key）。之后可从「添加供应商」的预置里重新添加。确定继续？',
         confirmLabel: '删除');
     if (ok == true && mounted) {
       c.deleteProvider(p.id);
@@ -468,9 +468,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         TextEditingController(text: existing?.customBaseUrl ?? '');
     final keyCtrl =
         TextEditingController(text: existing?.independentKey ?? '');
-    String providerId = existing?.providerId ?? 'amd';
+    String providerId = existing?.providerId ??
+        (c.providers.isNotEmpty ? c.providers.keys.first : 'custom');
     if (providerId != 'custom' && !c.providers.containsKey(providerId)) {
-      providerId = 'amd';
+      providerId = c.providers.isNotEmpty ? c.providers.keys.first : 'custom';
     }
     int colorValue = existing?.colorValue ?? 0xFF0EA5E9;
     const palette = [
@@ -902,7 +903,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
                     child: Text(
-                      'AMD 与 OpenRouter 只是预置，任意 OpenAI 兼容接口都可添加为供应商，成员编辑时选用；自定义供应商可改名、改地址、改模型，也可删除。',
+                      'AMD 与 OpenRouter 只是预置，任意 OpenAI 兼容接口都可添加为供应商，成员编辑时选用；所有供应商都可删除（卡片标题行红色图标），删后可从预置重新添加。删 Key 只清密钥、保留供应商。',
                       style: TextStyle(
                           fontSize: 12, height: 1.5, color: scheme.onSurfaceVariant),
                     ),
@@ -941,7 +942,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ]),
                   const SizedBox(height: 22),
                   Center(
-                    child: Text('翰林院 · v1.8.5',
+                    child: Text('翰林院 · v1.8.6',
                         style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
@@ -1033,13 +1034,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 ),
               ),
-              if (p.isCustom)
-                IconButton(
-                  tooltip: '删除供应商',
-                  icon: const Icon(Icons.delete_outline_rounded,
-                      color: Color(0xFFFF3B30)),
-                  onPressed: () => _confirmDeleteProvider(p),
-                ),
+              IconButton(
+                tooltip: '删除供应商',
+                icon: const Icon(Icons.delete_outline_rounded,
+                    color: Color(0xFFFF3B30)),
+                onPressed: () => _confirmDeleteProvider(p),
+              ),
               AnimatedRotation(
                 turns: expanded ? 0.5 : 0,
                 duration: const Duration(milliseconds: 200),
@@ -1219,7 +1219,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ]),
                   ],
                 ),
-                if (p.isCustom) ...[
+                ...[
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
@@ -1228,7 +1228,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     onPressed: () => _confirmDeleteProvider(p),
                     icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                    label: const Text('删除此供应商'),
+                    label: const Text('删除供应商'),
                   ),
                 ],
               ],
