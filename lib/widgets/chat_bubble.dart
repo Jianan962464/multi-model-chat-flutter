@@ -306,7 +306,7 @@ class ChatBubble extends StatelessWidget {
           ),
           child: contentWidget,
         ),
-        if (message.state == MsgState.done)
+        if (message.state == MsgState.done && message.content.trim().isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 1),
             child: InkWell(

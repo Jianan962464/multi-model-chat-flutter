@@ -21,8 +21,17 @@ class OfficeScreen extends StatefulWidget {
 }
 
 class _OfficeScreenState extends State<OfficeScreen> {
-  final TextEditingController _titleCtrl = TextEditingController();
-  final TextEditingController _contentCtrl = TextEditingController();
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _contentCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleCtrl =
+        TextEditingController(text: widget.controller.dispatchTitle);
+    _contentCtrl =
+        TextEditingController(text: widget.controller.dispatchContent);
+  }
   final Set<String> _expandedTaskIds = {};
 
   @override
@@ -72,7 +81,21 @@ class _OfficeScreenState extends State<OfficeScreen> {
                     child: FilledButton(
                       onPressed: () {
                         final name = nameCtrl.text.trim();
-                        if (name.isEmpty) return;
+                        if (name.isEmpty ||
+                            definitionCtrl.text.trim().isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                  content: Text('角色名称和定义都要填写')));
+                          return;
+                        }
+                        final dup = c.allRoles.any(
+                            (r) => r.name == name && r.id != existing?.id);
+                        if (dup) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                  content: Text('已有同名角色，换个名称')));
+                          return;
+                        }
                         c.saveCustomRole(RolePreset(
                           existing?.id ?? AppHelpers.genId('role'),
                           name,
@@ -115,8 +138,8 @@ class _OfficeScreenState extends State<OfficeScreen> {
                   Text('为 ${member.name} 选择角色',
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
-                  const Text('角色定义为一段话，会完整发给模型。',
-                      style: TextStyle(fontSize: 12, color: Colors.grey)),
+                  Text('角色定义为一段话，会完整发给模型。',
+                      style: TextStyle(fontSize: 12, color: Theme.of(ctx).hintColor)),
                   const SizedBox(height: 10),
                   Flexible(
                     child: ListView(
@@ -508,7 +531,16 @@ class _OfficeScreenState extends State<OfficeScreen> {
                                     children: [
                                       Expanded(
                                         child: OutlinedButton(
-                                          onPressed: () => c.exportTask(task),
+                                          onPressed: () async {
+                                            final ok =
+                                                await c.exportTask(task);
+                                            if (!ok && context.mounted) {
+                                              ScaffoldMessenger.of(context)
+                                                  .showSnackBar(const SnackBar(
+                                                      content:
+                                                          Text('导出失败，请重试')));
+                                            }
+                                          },
                                           child: const Text('导出整轮 Markdown'),
                                         ),
                                       ),
@@ -517,8 +549,20 @@ class _OfficeScreenState extends State<OfficeScreen> {
                                         style: TextButton.styleFrom(
                                           foregroundColor: const Color(0xFFFF3B30),
                                         ),
-                                        onPressed: () => c.deleteTask(task.id),
-                                        child: const Text('删除'),
+                                        onPressed: task.running
+                                            ? null
+                                            : () async {
+                                                final ok = await showIosConfirm(
+                                                    context,
+                                                    title: '删除派活存档',
+                                                    content:
+                                                        '「${task.title}」的整轮记录将删除。确定继续？',
+                                                    confirmLabel: '删除');
+                                                if (ok == true) {
+                                                  c.deleteTask(task.id);
+                                                }
+                                              },
+                                        child: Text(task.running ? '执行中' : '删除'),
                                       ),
                                     ],
                                   ),

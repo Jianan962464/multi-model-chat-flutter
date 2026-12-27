@@ -32,14 +32,21 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mmchat/files")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "pickFiles", "pickCamera" -> {
+                    "pickFiles", "pickCamera", "pickImages" -> {
                         if (pendingResult != null) {
                             result.error("busy", "已有选择进行中", null)
                             return@setMethodCallHandler
                         }
                         pendingResult = result
                         pendingIsCamera = call.method == "pickCamera"
-                        if (pendingIsCamera) {
+                        if (call.method == "pickImages") {
+                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "image/*"
+                                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                            }
+                            startActivityForResult(intent, REQUEST_PICK)
+                        } else if (pendingIsCamera) {
                             val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
                             startActivityForResult(intent, REQUEST_PICK)
                         } else {
@@ -168,14 +175,22 @@ class MainActivity : FlutterActivity() {
                         }
                         buffer.copyOf(total)
                     } ?: continue
+                    var outName = name
                     val bytes = if (isImageName(name)) {
-                        compressImage(raw) ?: raw
+                        val compressed = compressImage(raw)
+                        if (compressed != null && compressed.size < raw.size) {
+                            // 压缩后是 JPEG，扩展名同步改 .jpg，避免 mime 与内容不符
+                            outName = name.substringBeforeLast('.') + ".jpg"
+                            compressed
+                        } else {
+                            raw
+                        }
                     } else {
                         raw
                     }
                     out.add(
                         mapOf(
-                            "name" to name,
+                            "name" to outName,
                             "base64" to Base64.encodeToString(bytes, Base64.NO_WRAP)
                         )
                     )

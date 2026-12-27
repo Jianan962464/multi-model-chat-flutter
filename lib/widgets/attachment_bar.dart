@@ -80,7 +80,9 @@ Future<List<ChatAttachment>> pickAttachments(BuildContext context) async {
     // 文件选择走原生 SAF 通道（MainActivity 实现），避免第三方插件兼容问题。
     const channel = MethodChannel('mmchat/files');
     final picked = await channel.invokeListMethod<dynamic>(
-        choice == 'camera' ? 'pickCamera' : 'pickFiles');
+        choice == 'camera'
+            ? 'pickCamera'
+            : (choice == 'gallery' ? 'pickImages' : 'pickFiles'));
     if (picked == null) return const [];
     final out = <ChatAttachment>[];
     for (final item in picked.take(_kMaxAttachments)) {
@@ -101,12 +103,17 @@ Future<List<ChatAttachment>> pickAttachments(BuildContext context) async {
           dataBase64: b64,
         ));
       } else {
+        if (bytes.contains(0)) {
+          toast('$name 不是文本文件，已跳过');
+          continue;
+        }
         var text = utf8.decode(bytes, allowMalformed: true);
         var truncated = false;
         if (text.length > _kMaxTextChars) {
           text = text.substring(0, _kMaxTextChars);
           truncated = true;
         }
+        if (truncated) toast('$name 过长，已截断后发送');
         out.add(ChatAttachment(
           name: name,
           mime: _mimeFor(name),
@@ -116,8 +123,11 @@ Future<List<ChatAttachment>> pickAttachments(BuildContext context) async {
       }
     }
     return out;
-  } catch (e) {
-    toast('选择附件失败：$e');
+  } on PlatformException catch (e) {
+    toast(e.message ?? '选择附件失败，请重试');
+    return const [];
+  } catch (_) {
+    toast('选择附件失败，请重试');
     return const [];
   }
 }

@@ -59,6 +59,12 @@ class _GroupChatViewState extends State<GroupChatView> {
   Future<void> _send() async {
     final text = _inputController.text.trim();
     if (text.isEmpty && _pending.isEmpty) return;
+    if (widget.controller.groupMembers().isEmpty &&
+        !text.contains('@')) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('暂无启用成员，先去设置启用或添加成员')));
+      return;
+    }
     final attachments = _pending;
     _inputController.clear();
     setState(() => _pending = []);

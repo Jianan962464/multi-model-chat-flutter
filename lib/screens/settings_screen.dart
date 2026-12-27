@@ -56,6 +56,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.dispose();
   }
 
+  /// 把展开区当前填写先保存（测试/拉模型测的是刚填的，不是旧值）。
+  /// 编辑 Key 时留空不覆盖已有 Key。返回 false 表示已提示、应中止。
+  bool _saveProviderFromFields(ProviderConfig p) {
+    final c = widget.controller;
+    final editing =
+        p.apiKey.trim().isEmpty || _editingKeys.contains(p.id);
+    if (editing &&
+        p.apiKey.trim().isNotEmpty &&
+        _keyCtrl(p.id).text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Key 栏为空，未保存。要删 Key 请点「删除 Key」')));
+      return false;
+    }
+    c.saveProvider(p.id,
+        newKey: editing ? _keyCtrl(p.id).text : null,
+        newBaseUrl: _baseCtrl(p).text,
+        newName: p.isCustom ? _nameCtrl(p).text : null,
+        newModel: p.isCustom ? _modelCtrl(p).text : null);
+    _editingKeys.remove(p.id);
+    _revealedKeys.remove(p.id);
+    _keyCtrl(p.id).clear();
+    return true;
+  }
+
   Future<void> _fetchModels(String pid) async {
     final c = widget.controller;
     final name = c.providers[pid]?.name ?? pid;
@@ -74,6 +98,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _openModelSheet(MemberConfig member) {
     final c = widget.controller;
     final pid = member.providerId;
+    if (pid == 'custom' || !c.providers.containsKey(pid)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('自定义接口成员请点编辑按钮改模型 ID')));
+      return;
+    }
     final searchCtrl = TextEditingController();
     final customCtrl = TextEditingController(
       text: c.getModelOptions(pid).contains(member.model) ? '' : member.model,
@@ -262,7 +291,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _confirmDeleteProvider(ProviderConfig p) async {
     final c = widget.controller;
-    final used = c.members.where((m) => m.providerId == p.id).length;
+    final used = c.members.where((m) => m.providerId == p.id).length +
+        (c.host.providerId == p.id ? 1 : 0);
     final ok = await showIosConfirm(context,
         title: '删除供应商「${p.name}」',
         content: used > 0
@@ -310,6 +340,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           }
           if (keyCtrl.text.trim().isEmpty) return '请填写 API Key';
           if (modelCtrl.text.trim().isEmpty) return '请填写默认模型 ID';
+          final dup = c.providers.values.any((p) =>
+              p.name == nameCtrl.text.trim() &&
+              p.baseUrl.replaceAll(RegExp(r'/+$'), '') ==
+                  b.replaceAll(RegExp(r'/+$'), ''));
+          if (dup) return '已有同名同地址的供应商，不用重复添加';
           return null;
         }
 
@@ -427,7 +462,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _openMemberEditor({MemberConfig? existing}) {
     final c = widget.controller;
     final isNew = existing == null;
-    final isHost = existing?.isHost ?? false;
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final modelCtrl = TextEditingController(text: existing?.model ?? '');
     final baseCtrl =
@@ -490,7 +524,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             labelText: '名称', hintText: '如 Kimi / 我的模型'),
                       ),
                       const SizedBox(height: 12),
-                      if (!isHost) ...[
+                      ...[
                         Text('供应商',
                             style: TextStyle(
                                 fontSize: 12.5,
@@ -774,7 +808,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       subtitle: '全部群聊与单聊 · Markdown',
                       trailing: Icon(Icons.chevron_right_rounded,
                           size: 20, color: scheme.outline),
-                      onTap: () => c.exportAllChats(),
+                      onTap: () async {
+                        final ok = await c.exportAllChats();
+                        if (!ok && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('导出失败，请重试')));
+                        }
+                      },
                     ),
                     hairline(),
                     navRow(
@@ -853,7 +893,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       leading: iconTile(
                           Icons.add_circle_outline_rounded, const Color(0xFF34C759)),
                       title: '添加供应商',
-                      subtitle: '名称 / 接口地址 / Key / 模型全自定义，如 dl.new',
+                      subtitle: '选常用供应商只填 Key，也可完全自定义',
                       trailing: Icon(Icons.chevron_right_rounded,
                           size: 20, color: scheme.outline),
                       onTap: _openProviderEditor,
@@ -1027,7 +1067,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 10),
                 ],
                 OutlinedButton.icon(
-                  onPressed: fetching ? null : () => _fetchModels(p.id),
+                  onPressed: fetching
+                      ? null
+                      : () {
+                          if (_saveProviderFromFields(p)) _fetchModels(p.id);
+                        },
                   icon: fetching
                       ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.sync_rounded, size: 18),
@@ -1125,14 +1169,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Expanded(
                     child: FilledButton(
                       onPressed: () {
-                        c.saveProvider(p.id,
-                            newKey: editing ? _keyCtrl(p.id).text : null,
-                            newBaseUrl: _baseCtrl(p).text,
-                            newName: p.isCustom ? _nameCtrl(p).text : null,
-                            newModel: p.isCustom ? _modelCtrl(p).text : null);
-                        _editingKeys.remove(p.id);
-                        _revealedKeys.remove(p.id);
-                        _keyCtrl(p.id).clear();
+                        if (!_saveProviderFromFields(p)) return;
                         ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(content: Text('已保存')));
                       },
@@ -1145,6 +1182,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       onPressed: testing
                           ? null
                           : () async {
+                              if (!_saveProviderFromFields(p)) return;
                               setState(() => _testingProviders.add(p.id));
                               final err = await c.testProvider(p.id);
                               if (mounted) {

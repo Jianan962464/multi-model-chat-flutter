@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:http/http.dart' as http;
 
 class ApiException implements Exception {
@@ -12,6 +13,23 @@ class ApiException implements Exception {
 class ApiService {
   static const Duration defaultTimeout = Duration(seconds: 60);
 
+  static String _cleanBase(String baseUrl) {
+    final b = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final uri = Uri.tryParse(b);
+    if (b.isEmpty || uri == null || !(uri.scheme == 'http' || uri.scheme == 'https') || uri.host.isEmpty) {
+      throw ApiException('接口地址不正确，请在设置填写完整的 https://…/v1 地址');
+    }
+    return b;
+  }
+
+  static String _humanNetError(Object e) {
+    if (e is SocketException) return '网络连不上，请检查网络或接口地址后重试';
+    if (e is HandshakeException) return '接口证书校验失败，请检查接口地址是否正确';
+    if (e is http.ClientException) return '网络请求失败，请检查网络后重试';
+    if (e is FormatException) return '接口返回了无法解析的内容，请确认接口地址填对';
+    return '请求失败，请稍后重试';
+  }
+
   static Future<List<String>> fetchModels({
     required String baseUrl,
     required String apiKey,
@@ -23,7 +41,7 @@ class ApiService {
       throw ApiException('请先填写并保存 Key 再拉取模型列表');
     }
 
-    final cleanBase = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final cleanBase = _cleanBase(baseUrl);
     final uri = Uri.parse('$cleanBase/models');
 
     final headers = <String, String>{
@@ -121,7 +139,7 @@ class ApiService {
     } on ApiException {
       rethrow;
     } catch (e) {
-      throw ApiException('网络请求失败：$e');
+      throw ApiException(_humanNetError(e));
     }
   }
 
@@ -138,7 +156,10 @@ class ApiService {
       throw ApiException('未填 Key，请前往设置填写');
     }
 
-    final cleanBase = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (model.trim().isEmpty) {
+      throw ApiException('未填模型 ID，请前往设置选择模型');
+    }
+    final cleanBase = _cleanBase(baseUrl);
     final uri = Uri.parse('$cleanBase/chat/completions');
 
     final headers = <String, String>{
@@ -208,9 +229,18 @@ class ApiService {
       final choices = data is Map ? data['choices'] : null;
       final first = (choices is List && choices.isNotEmpty) ? choices.first : null;
       final msg = first is Map ? first['message'] : null;
-      final content = msg is Map ? msg['content'] : null;
-
-      if (content is! String || content.trim().isEmpty) {
+      final rawContent = msg is Map ? msg['content'] : null;
+      String content = '';
+      if (rawContent is String) {
+        content = rawContent;
+      } else if (rawContent is List) {
+        // 部分供应商把回复拆成内容片段列表
+        content = rawContent
+            .whereType<Map>()
+            .map((part) => part['text']?.toString() ?? '')
+            .join();
+      }
+      if (content.trim().isEmpty) {
         throw ApiException('空回复，请点击重试');
       }
       return content.trim();
@@ -219,7 +249,7 @@ class ApiService {
     } on ApiException {
       rethrow;
     } catch (e) {
-      throw ApiException('网络请求失败：$e');
+      throw ApiException(_humanNetError(e));
     }
   }
 }

@@ -184,6 +184,15 @@ class AppController extends ChangeNotifier {
         final hm = Map<String, dynamic>.from(cfg['host'] as Map);
         host.model = hm['model'] as String? ?? host.model;
         host.independentKey = hm['independentKey'] as String? ?? '';
+        final hp = hm['providerId'] as String? ?? '';
+        if (hp == 'custom' || providers.containsKey(hp)) host.providerId = hp;
+        host.customBaseUrl = hm['customBaseUrl'] as String? ?? '';
+        final hn = hm['name'] as String? ?? '';
+        if (hn.isNotEmpty) {
+          host.name = hn;
+          host.shortText = hn.substring(0, 1);
+        }
+        host.colorValue = (hm['colorValue'] as num?)?.toInt() ?? host.colorValue;
       }
 
       if (cfg['members'] is List) {
@@ -261,6 +270,42 @@ class AppController extends ChangeNotifier {
           .whereType<Map>()
           .map((e) => TaskArchive.fromJson(Map<String, dynamic>.from(e)))
           .toList();
+    }
+
+    // 上次运行被杀时留下的 pending/running 不能永久转圈或占派活名额
+    var recovered = false;
+    void recoverMsgs(List<ChatMessage> list) {
+      for (final m in list) {
+        if (m.state == MsgState.pending) {
+          m.state = MsgState.error;
+          m.error = '上次运行中断，未收到回复，可点重试';
+          recovered = true;
+        }
+      }
+    }
+    for (final g in groups) { recoverMsgs(g.msgs); }
+    for (final list in dmMsgs.values) { recoverMsgs(list); }
+    for (final t in tasks) {
+      if (t.running) {
+        t.running = false;
+        recovered = true;
+        for (final r in t.results) {
+          if (r.state == MsgState.pending) {
+            r.state = MsgState.error;
+            r.error = '上次运行中断，未完成';
+          }
+        }
+        final hs = t.hostSummary;
+        if (hs != null && hs.state == MsgState.pending) {
+          hs.state = MsgState.error;
+          hs.error = '上次运行中断，汇总未生成';
+        }
+      }
+    }
+    if (recovered) {
+      _persistGroups();
+      _persistDm();
+      _persistTasks();
     }
 
     final sMap = storage.getJsonMap(StorageService.kStats);
@@ -494,7 +539,7 @@ class AppController extends ChangeNotifier {
       m.shortText = m.name.substring(
           0, m.name.length >= 2 && RegExp(r'^[A-Za-z]').hasMatch(m.name) ? 2 : 1);
     }
-    if (!m.isHost && providerId != null) m.providerId = providerId;
+    if (providerId != null) m.providerId = providerId;
     if (model != null && model.trim().isNotEmpty) m.model = model.trim();
     if (customBaseUrl != null) m.customBaseUrl = customBaseUrl.trim();
     if (independentKey != null) m.independentKey = independentKey.trim();
@@ -574,6 +619,11 @@ class AppController extends ChangeNotifier {
     if (p == null || !p.isCustom) return false;
     providers.remove(pid);
     fetchedModels.remove(pid);
+    if (host.providerId == pid) {
+      host.providerId = 'amd';
+      host.customBaseUrl = '';
+      statusMap.remove('host');
+    }
     storage.setJson('mmchat_fetched_models_v1', fetchedModels);
     for (final m in members) {
       if (m.providerId == pid) {
@@ -631,9 +681,10 @@ class AppController extends ChangeNotifier {
       return '请先填写并保存 Key';
     }
     final related = members.where((m) => m.providerId == pid).toList();
-    final testModel = related.isNotEmpty
-        ? related.first.model
-        : (p.modelPresets.isNotEmpty ? p.modelPresets.first : host.model);
+    // 测供应商本身用其默认模型，不被某个成员的旧模型拖累
+    final testModel = p.modelPresets.isNotEmpty
+        ? p.modelPresets.first
+        : (related.isNotEmpty ? related.first.model : host.model);
     try {
       await ApiService.chatCompletion(
         baseUrl: getEffectiveBaseUrl(pid),
@@ -1267,10 +1318,13 @@ class AppController extends ChangeNotifier {
     unawaited(_notifyTaskDone(task));
   }
 
-  void deleteTask(String id) {
+  bool deleteTask(String id) {
+    final t = tasks.where((e) => e.id == id).firstOrNull;
+    if (t == null || t.running) return false;
     tasks.removeWhere((t) => t.id == id);
     _persistTasks();
     notifyListeners();
+    return true;
   }
 
   void clearAllChats() {
@@ -1281,14 +1335,19 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> shareMarkdownFile(String fileName, String content) async {
-    final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/$fileName');
-    await file.writeAsString(content);
-    await Share.shareXFiles([XFile(file.path)], text: fileName);
+  Future<bool> shareMarkdownFile(String fileName, String content) async {
+    try {
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/$fileName');
+      await file.writeAsString(content);
+      await Share.shareXFiles([XFile(file.path)], text: fileName);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
-  Future<void> exportAllChats() async {
+  Future<bool> exportAllChats() async {
     final buf = StringBuffer()
       ..writeln('# 多模型群聊导出记录')
       ..writeln('导出时间：${DateTime.now()}')
@@ -1319,10 +1378,10 @@ class AppController extends ChangeNotifier {
           ..writeln(m.state == MsgState.done ? m.content : '（${m.error}）');
       }
     }
-    await shareMarkdownFile('多模型群聊记录-${AppHelpers.todayKey()}.md', buf.toString());
+    return shareMarkdownFile('多模型群聊记录-${AppHelpers.todayKey()}.md', buf.toString());
   }
 
-  Future<void> exportTask(TaskArchive t) async {
+  Future<bool> exportTask(TaskArchive t) async {
     final buf = StringBuffer()
       ..writeln('# ${t.title}')
       ..writeln()
@@ -1346,6 +1405,6 @@ class AppController extends ChangeNotifier {
         ..writeln(r.state == MsgState.done ? r.content : '（未完成：${r.error}）');
     }
     final safe = t.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-    await shareMarkdownFile('$safe.md', buf.toString());
+    return shareMarkdownFile('$safe.md', buf.toString());
   }
 }
