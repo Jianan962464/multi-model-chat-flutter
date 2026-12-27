@@ -248,6 +248,24 @@ class AppController extends ChangeNotifier {
       }
     }
 
+    // dl.new 不支持 deepseek-chat，旧预置保存的默认模型迁移到其实际模型
+    for (final p in providers.values) {
+      if (p.baseUrl.contains('api.dl.new')) {
+        p.modelPresets = [
+          for (final m in p.modelPresets)
+            m == 'deepseek-chat' ? 'deepseek/deepseek-v4.1-flash-1214' : m
+        ];
+      }
+    }
+    for (final m in members) {
+      final p = providers[m.providerId];
+      if (p != null &&
+          p.baseUrl.contains('api.dl.new') &&
+          m.model == 'deepseek-chat') {
+        m.model = 'deepseek/deepseek-v4.1-flash-1214';
+      }
+    }
+
     // 成员指向已删除的供应商时切到现有供应商，避免悬空
     for (final m in members) {
       if (m.providerId != 'custom' && !providers.containsKey(m.providerId)) {

@@ -232,7 +232,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 添加供应商：先选常用预置，然后在设置页折叠卡内展开编辑（不跳整页）。
   void _openProviderEditor() {
     const presets = <(String, String, String)>[
-      ('dl.new', 'https://api.dl.new/v1', 'deepseek-chat'),
+      ('dl.new', 'https://api.dl.new/v1', 'deepseek/deepseek-v4.1-flash-1214'),
       ('DeepSeek 官方', 'https://api.deepseek.com/v1', 'deepseek-chat'),
       ('GLM 智谱', 'https://open.bigmodel.cn/api/paas/v4', 'glm-4-flash'),
       ('Kimi 月之暗面', 'https://api.moonshot.cn/v1', 'moonshot-v1-8k'),
@@ -1018,11 +1018,15 @@ class _MemberRow extends StatelessWidget {
 class _PlainKeyField extends StatelessWidget {
   final TextEditingController controller;
   final InputDecoration decoration;
-  const _PlainKeyField({required this.controller, required this.decoration});
+  final VoidCallback? onClear;
+  const _PlainKeyField(
+      {required this.controller, required this.decoration, this.onClear});
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) => TextField(
       controller: controller,
       keyboardType: TextInputType.text,
       obscureText: false,
@@ -1034,14 +1038,24 @@ class _PlainKeyField extends StatelessWidget {
       contextMenuBuilder: (context, editableTextState) =>
           AdaptiveTextSelectionToolbar.editableText(
               editableTextState: editableTextState),
-      decoration: decoration,
+      decoration: decoration.copyWith(
+        suffixIcon: onClear != null && value.text.isNotEmpty
+            ? IconButton(
+                tooltip: '删除 Key',
+                icon: const Icon(Icons.delete_outline_rounded,
+                    size: 20, color: Color(0xFFFF3B30)),
+                onPressed: onClear,
+              )
+            : null,
+      ),
+      ),
     );
   }
 }
 
 /// 供应商编辑：设置页折叠卡内展开，紧凑版。
 /// 名称/接口地址/Key（正常键盘）/默认模型、拉模型、
-/// 测试、保存、删除 Key、删除供应商。
+/// 测试、保存；删 Key 在 Key 框内，删供应商只用标题行垃圾桶。
 class _ProviderEditorInline extends StatefulWidget {
   final AppController controller;
   final ProviderConfig? existing;
@@ -1231,28 +1245,6 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
     _show('已删除 Key，供应商保留', true);
   }
 
-  Future<void> _deleteProvider() async {
-    final c = widget.controller;
-    final p = _provider;
-    final name = _nameCtrl.text.trim().isEmpty ? '该供应商' : _nameCtrl.text.trim();
-    final used = p == null
-        ? 0
-        : c.members.where((m) => m.providerId == p.id).length +
-            (c.host.providerId == p.id ? 1 : 0);
-    final ok = await showIosConfirm(context,
-        title: '删除供应商「$name」',
-        content: used > 0
-            ? '将删除整个供应商（不是只删 Key）。有 $used 位成员正在使用它，删除后这些成员将切到剩余的供应商，没有剩余则需重新选择。之后可从「添加供应商」的预置里重新添加。确定继续？'
-            : '将删除整个供应商（不是只删 Key）。之后可从「添加供应商」的预置里重新添加。确定继续？',
-        confirmLabel: '删除');
-    if (ok == true && mounted) {
-      if (p != null) c.deleteProvider(p.id);
-      widget.onDeleted?.call();
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('已删除供应商「$name」')));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = _provider;
@@ -1308,6 +1300,7 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
           const SizedBox(height: 10),
           _PlainKeyField(
             controller: _keyCtrl,
+            onClear: _deleteKey,
             decoration: dense.copyWith(
               labelText: 'API Key',
               hintText: '仅存本机',
@@ -1368,13 +1361,22 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
           ),
           if (_result != null) ...[
             const SizedBox(height: 10),
-            Text(_result!,
-                style: TextStyle(
-                    fontSize: 12.5,
-                    height: 1.4,
-                    color: _resultOk
-                        ? const Color(0xFF34C759)
-                        : const Color(0xFFFF3B30))),
+            GestureDetector(
+              onLongPress: () async {
+                await Clipboard.setData(ClipboardData(text: _result!));
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('已复制')));
+                }
+              },
+              child: Text(_result!,
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.4,
+                      color: _resultOk
+                          ? const Color(0xFF34C759)
+                          : const Color(0xFFFF3B30))),
+            ),
           ],
           const SizedBox(height: 10),
           Row(children: [
@@ -1394,32 +1396,15 @@ class _ProviderEditorInlineState extends State<_ProviderEditorInline> {
               ),
             ),
           ]),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              if (p != null && p.keyLink.isNotEmpty)
-                TextButton(
-                  onPressed: () => launchUrl(Uri.parse(p.keyLink),
-                      mode: LaunchMode.externalApplication),
-                  child: const Text('拿 Key ↗', style: TextStyle(fontSize: 12.5)),
-                )
-              else
-                const SizedBox.shrink(),
-              TextButton(
-                style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFFFF3B30)),
-                onPressed: _deleteKey,
-                child: const Text('删除 Key', style: TextStyle(fontSize: 12.5)),
+          if (p != null && p.keyLink.isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => launchUrl(Uri.parse(p.keyLink),
+                    mode: LaunchMode.externalApplication),
+                child: const Text('拿 Key ↗', style: TextStyle(fontSize: 12.5)),
               ),
-              TextButton(
-                style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFFFF3B30)),
-                onPressed: _deleteProvider,
-                child:
-                    const Text('删除供应商', style: TextStyle(fontSize: 12.5)),
-              ),
-            ],
-          ),
+            ),
         ],
       ),
     );
