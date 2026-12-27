@@ -86,15 +86,16 @@ const List<RolePreset> kRolePresets = [
 
 class ProviderConfig {
   final String id;
-  final String name;
-  final String shortName;
+  String name;
+  String shortName;
   final int badgeColorValue;
   final String defaultBaseUrl;
   String baseUrl;
   final String keyPlaceholder;
   final String keyLink;
   String apiKey;
-  final List<String> modelPresets;
+  List<String> modelPresets;
+  final bool isCustom; // 用户在设置里添加的供应商，可编辑/删除
 
   ProviderConfig({
     required this.id,
@@ -107,15 +108,39 @@ class ProviderConfig {
     required this.keyLink,
     required this.apiKey,
     required this.modelPresets,
+    this.isCustom = false,
   });
 
   Color get badgeColor => Color(badgeColorValue);
 
   Map<String, dynamic> toJson() => {
         'id': id,
+        'name': name,
+        'shortName': shortName,
+        'badgeColorValue': badgeColorValue,
         'baseUrl': baseUrl,
         'apiKey': apiKey,
+        'modelPresets': modelPresets,
+        'isCustom': isCustom,
       };
+
+  factory ProviderConfig.fromJson(Map<String, dynamic> j) => ProviderConfig(
+        id: j['id'] as String? ?? '',
+        name: j['name'] as String? ?? '自定义供应商',
+        shortName: j['shortName'] as String? ?? '?',
+        badgeColorValue:
+            (j['badgeColorValue'] as num?)?.toInt() ?? 0xFF0EA5E9,
+        defaultBaseUrl: j['baseUrl'] as String? ?? '',
+        baseUrl: j['baseUrl'] as String? ?? '',
+        keyPlaceholder: '粘贴 API Key',
+        keyLink: '',
+        apiKey: j['apiKey'] as String? ?? '',
+        modelPresets: (j['modelPresets'] as List? ?? [])
+            .map((e) => e.toString())
+            .where((e) => e.isNotEmpty)
+            .toList(),
+        isCustom: true,
+      );
 }
 
 class MemberConfig {

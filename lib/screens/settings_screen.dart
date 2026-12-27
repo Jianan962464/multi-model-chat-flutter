@@ -20,6 +20,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final Set<String> _editingKeys = {};
   final Map<String, TextEditingController> _keyCtrls = {};
   final Map<String, TextEditingController> _baseCtrls = {};
+  final Map<String, TextEditingController> _nameCtrls = {};
+  final Map<String, TextEditingController> _modelCtrls = {};
   final Set<String> _testingProviders = {};
   final Set<String> _fetchingModels = {};
 
@@ -29,12 +31,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
   TextEditingController _baseCtrl(ProviderConfig p) =>
       _baseCtrls.putIfAbsent(p.id, () => TextEditingController(text: p.baseUrl));
 
+  TextEditingController _nameCtrl(ProviderConfig p) =>
+      _nameCtrls.putIfAbsent(p.id, () => TextEditingController(text: p.name));
+
+  TextEditingController _modelCtrl(ProviderConfig p) => _modelCtrls.putIfAbsent(
+      p.id,
+      () => TextEditingController(
+          text: p.modelPresets.isNotEmpty ? p.modelPresets.first : ''));
+
   @override
   void dispose() {
     for (final c in _keyCtrls.values) {
       c.dispose();
     }
     for (final c in _baseCtrls.values) {
+      c.dispose();
+    }
+    for (final c in _nameCtrls.values) {
+      c.dispose();
+    }
+    for (final c in _modelCtrls.values) {
       c.dispose();
     }
     super.dispose();
@@ -104,7 +120,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ),
                                 Text(
                                   onlineCount > 0
-                                      ? '已在线同步 $onlineCount 个免费模型（OpenRouter 仅显示免费）'
+                                      ? '已在线同步 $onlineCount 个模型${pid == 'openrouter' ? '（OpenRouter 仅显示免费）' : ''}'
                                       : '当前显示内置预设，可点右侧刷新拉取全部',
                                   style: TextStyle(
                                     fontSize: 11.5,
@@ -244,6 +260,127 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _confirmDeleteProvider(ProviderConfig p) async {
+    final c = widget.controller;
+    final used = c.members.where((m) => m.providerId == p.id).length;
+    final ok = await showIosConfirm(context,
+        title: '删除供应商「${p.name}」',
+        content: used > 0
+            ? '有 $used 位成员正在使用它，删除后这些成员将切回 AMD 通道。确定继续？'
+            : '将删除该供应商及其 Key。确定继续？',
+        confirmLabel: '删除');
+    if (ok == true && mounted) {
+      c.deleteProvider(p.id);
+      _expandedProviders.remove(p.id);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('已删除供应商「${p.name}」')));
+    }
+  }
+
+  /// 添加自定义供应商：名称、接口地址、Key、模型全自定义。
+  void _openProviderEditor() {
+    final c = widget.controller;
+    final nameCtrl = TextEditingController();
+    final baseCtrl = TextEditingController();
+    final keyCtrl = TextEditingController();
+    final modelCtrl = TextEditingController();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) {
+        String? validate() {
+          if (nameCtrl.text.trim().isEmpty) return '请填写供应商名称';
+          final b = baseCtrl.text.trim();
+          if (!b.startsWith('http')) {
+            return '请填写接口地址（OpenAI 兼容，如 https://api.dl.new/v1）';
+          }
+          if (keyCtrl.text.trim().isEmpty) return '请填写 API Key';
+          if (modelCtrl.text.trim().isEmpty) return '请填写默认模型 ID';
+          return null;
+        }
+
+        return SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+                18, 0, 18, MediaQuery.of(ctx).viewInsets.bottom + 18),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text('添加供应商',
+                      style:
+                          TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  Text('任意 OpenAI 兼容接口都可添加，保存后在添加/编辑成员时选用。',
+                      style: TextStyle(
+                          fontSize: 12.5, color: Theme.of(ctx).hintColor)),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                        labelText: '名称', hintText: '如 dl.new / Kimi / 我的中转'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: baseCtrl,
+                    keyboardType: TextInputType.url,
+                    decoration: const InputDecoration(
+                      labelText: '接口地址（Base URL）',
+                      hintText: 'https://api.dl.new/v1',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: keyCtrl,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'API Key',
+                      hintText: '仅存本机',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: modelCtrl,
+                    decoration: const InputDecoration(
+                      labelText: '默认模型 ID',
+                      hintText: '如 deepseek-chat',
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    onPressed: () {
+                      final err = validate();
+                      if (err != null) {
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(SnackBar(content: Text(err)));
+                        return;
+                      }
+                      final pid = c.addProvider(
+                        name: nameCtrl.text,
+                        baseUrl: baseCtrl.text,
+                        apiKey: keyCtrl.text,
+                        model: modelCtrl.text,
+                      );
+                      setState(() => _expandedProviders.add(pid));
+                      Navigator.pop(ctx);
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          content: Text(
+                              '已添加供应商「${nameCtrl.text.trim()}」，展开可测试连接')));
+                    },
+                    child: const Text('添加'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   /// 添加 / 编辑成员（底部面板）。existing 为空 = 新增。
   void _openMemberEditor({MemberConfig? existing}) {
     final c = widget.controller;
@@ -256,6 +393,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final keyCtrl =
         TextEditingController(text: existing?.independentKey ?? '');
     String providerId = existing?.providerId ?? 'amd';
+    if (providerId != 'custom' && !c.providers.containsKey(providerId)) {
+      providerId = 'amd';
+    }
     int colorValue = existing?.colorValue ?? 0xFF0EA5E9;
     const palette = [
       0xFF0EA5E9, 0xFF3B82F6, 0xFF6366F1, 0xFF8B5CF6, 0xFFEC4899,
@@ -309,21 +449,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 12),
                       if (!isHost) ...[
-                        IosSegmented<String>(
-                          value: providerId,
-                          options: const [
-                            ('amd', null, 'AMD'),
-                            ('openrouter', null, 'OpenRouter'),
-                            ('custom', null, '自定义'),
+                        Text('供应商',
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                color: theme.colorScheme.onSurfaceVariant)),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final p in c.providers.values)
+                              IosChip(
+                                label: p.isCustom
+                                    ? p.name
+                                    : (p.id == 'amd' ? 'AMD' : p.name),
+                                dotColor: p.badgeColor,
+                                selected: providerId == p.id,
+                                onTap: () => setSheetState(() {
+                                  if (providerId != p.id) {
+                                    providerId = p.id;
+                                    if (p.modelPresets.isNotEmpty) {
+                                      modelCtrl.text = p.modelPresets.first;
+                                    }
+                                  }
+                                }),
+                              ),
+                            IosChip(
+                              label: '自定义接口',
+                              selected: providerId == 'custom',
+                              onTap: () =>
+                                  setSheetState(() => providerId = 'custom'),
+                            ),
                           ],
-                          onChanged: (sel) => setSheetState(() {
-                            providerId = sel;
-                            if (providerId != 'custom' &&
-                                modelCtrl.text.trim().isEmpty) {
-                              modelCtrl.text =
-                                  c.providers[providerId]!.modelPresets.first;
-                            }
-                          }),
                         ),
                         const SizedBox(height: 12),
                       ],
@@ -616,7 +773,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         child: _MemberRow(
                           avatar: MemberAvatar(member: m, status: c.getEntityStatus(m.id), size: 36),
                           title: m.name,
-                          subtitle: c.getEntityStatus(m.id).label.isEmpty ? '${m.providerLabel} · ${m.model}' : '${m.providerLabel} · ${m.model} · ${c.getEntityStatus(m.id).label}',
+                          subtitle: c.getEntityStatus(m.id).label.isEmpty ? '${c.providerLabelOf(m)} · ${m.model}' : '${c.providerLabelOf(m)} · ${m.model} · ${c.getEntityStatus(m.id).label}',
                           onSubtitleTap: () => _openModelSheet(m),
                           value: m.enabled,
                           onChanged: (v) => c.setMemberEnabled(m.id, v),
@@ -629,7 +786,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     navRow(
                       leading: iconTile(Icons.person_add_alt_1_outlined, const Color(0xFF34C759)),
                       title: '添加成员',
-                      subtitle: 'AMD / OpenRouter / 自定义接口',
+                      subtitle: '可选任意供应商 / 自定义接口',
                       trailing: Icon(Icons.chevron_right_rounded,
                           size: 20, color: scheme.outline),
                       onTap: () => _openMemberEditor(),
@@ -649,7 +806,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       if (i > 0) hairline(indent: 66),
                       _providerSection(c.providers.values.elementAt(i)),
                     ],
+                    hairline(indent: 66),
+                    navRow(
+                      leading: iconTile(
+                          Icons.add_circle_outline_rounded, const Color(0xFF34C759)),
+                      title: '添加供应商',
+                      subtitle: '名称 / 接口地址 / Key / 模型全自定义，如 dl.new',
+                      trailing: Icon(Icons.chevron_right_rounded,
+                          size: 20, color: scheme.outline),
+                      onTap: _openProviderEditor,
+                    ),
                   ]),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
+                    child: Text(
+                      'AMD 与 OpenRouter 只是预置，任意 OpenAI 兼容接口都可添加为供应商，成员编辑时选用；自定义供应商可改名、改地址、改模型，也可删除。',
+                      style: TextStyle(
+                          fontSize: 12, height: 1.5, color: scheme.onSurfaceVariant),
+                    ),
+                  ),
                   sectionTitle('说明'),
                   groupCard([
                     Padding(
@@ -671,6 +846,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           Text(
                             'AMD Token Factory：共用一把 rc- Key，新用户活动期每日 5 pts（北京时间 0 点重置，活动期至 2027-01-07，仅限个人试用/开发）。\n'
                             'OpenRouter：openrouter/free 为免费随机路由，偶有空回复或波动属正常。\n'
+                            '自定义供应商：接口需 OpenAI 兼容（/chat/completions、/models），如 dl.new 填 https://api.dl.new/v1。\n'
                             'Key 安全提醒：所有 Key 仅存本机存储，请勿分享含完整 Key 的截图。',
                             style: TextStyle(
                                 fontSize: 12.5,
@@ -683,7 +859,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ]),
                   const SizedBox(height: 22),
                   Center(
-                    child: Text('翰林院 · v1.8.3',
+                    child: Text('翰林院 · v1.8.4',
                         style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
@@ -761,7 +937,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ]),
                     const SizedBox(height: 2),
                     Text(
-                      related.isEmpty ? st.label : (st.label.isEmpty ? related.first.model : '${st.label} · ${related.first.model}'),
+                      related.isEmpty
+                          ? (p.modelPresets.isNotEmpty
+                              ? (st.label.isEmpty
+                                  ? p.modelPresets.first
+                                  : '${st.label} · ${p.modelPresets.first}')
+                              : st.label)
+                          : (st.label.isEmpty ? related.first.model : '${st.label} · ${related.first.model}'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
@@ -783,6 +965,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (p.isCustom) ...[
+                  TextField(
+                    controller: _nameCtrl(p),
+                    decoration: const InputDecoration(labelText: '供应商名称'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _modelCtrl(p),
+                    decoration: const InputDecoration(labelText: '默认模型 ID'),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 OutlinedButton.icon(
                   onPressed: fetching ? null : () => _fetchModels(p.id),
                   icon: fetching
@@ -872,7 +1066,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 10),
                 TextField(
                   controller: _baseCtrl(p),
-                  decoration: const InputDecoration(labelText: 'Base URL（一般保持默认）'),
+                  keyboardType: TextInputType.url,
+                  decoration: InputDecoration(
+                      labelText:
+                          p.isCustom ? '接口地址（Base URL）' : 'Base URL（一般保持默认）'),
                 ),
                 const SizedBox(height: 12),
                 Row(children: [
@@ -881,7 +1078,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       onPressed: () {
                         c.saveProvider(p.id,
                             newKey: editing ? _keyCtrl(p.id).text : null,
-                            newBaseUrl: _baseCtrl(p).text);
+                            newBaseUrl: _baseCtrl(p).text,
+                            newName: p.isCustom ? _nameCtrl(p).text : null,
+                            newModel: p.isCustom ? _modelCtrl(p).text : null);
                         _editingKeys.remove(p.id);
                         _revealedKeys.remove(p.id);
                         _keyCtrl(p.id).clear();
@@ -915,17 +1114,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    TextButton(
-                      onPressed: () => launchUrl(Uri.parse(p.keyLink),
-                          mode: LaunchMode.externalApplication),
-                      child: const Text('拿 Key ↗', style: TextStyle(fontSize: 12.5)),
-                    ),
-                    if (hasKey)
+                    if (p.keyLink.isNotEmpty)
                       TextButton(
-                        style: TextButton.styleFrom(foregroundColor: const Color(0xFFFF3B30)),
-                        onPressed: () => c.deleteProviderKey(p.id),
-                        child: const Text('删除 Key', style: TextStyle(fontSize: 12.5)),
-                      ),
+                        onPressed: () => launchUrl(Uri.parse(p.keyLink),
+                            mode: LaunchMode.externalApplication),
+                        child: const Text('拿 Key ↗', style: TextStyle(fontSize: 12.5)),
+                      )
+                    else
+                      const SizedBox.shrink(),
+                    Row(children: [
+                      if (hasKey)
+                        TextButton(
+                          style: TextButton.styleFrom(foregroundColor: const Color(0xFFFF3B30)),
+                          onPressed: () => c.deleteProviderKey(p.id),
+                          child: const Text('删除 Key', style: TextStyle(fontSize: 12.5)),
+                        ),
+                      if (p.isCustom)
+                        TextButton(
+                          style: TextButton.styleFrom(foregroundColor: const Color(0xFFFF3B30)),
+                          onPressed: () => _confirmDeleteProvider(p),
+                          child: const Text('删除供应商', style: TextStyle(fontSize: 12.5)),
+                        ),
+                    ]),
                   ],
                 ),
               ],

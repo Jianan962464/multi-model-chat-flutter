@@ -159,12 +159,20 @@ class IosChip extends StatelessWidget {
   final String label;
   final Color? dotColor;
   final VoidCallback? onTap;
-  const IosChip({super.key, required this.label, this.dotColor, this.onTap});
+  final bool selected;
+  const IosChip(
+      {super.key,
+      required this.label,
+      this.dotColor,
+      this.onTap,
+      this.selected = false});
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Material(
-      color: dark ? const Color(0xFF2C2C2E) : const Color(0xFFF2F2F7),
+      color: selected
+          ? const Color(0xFF007AFF)
+          : (dark ? const Color(0xFF2C2C2E) : const Color(0xFFF2F2F7)),
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         onTap: onTap,
@@ -176,7 +184,13 @@ class IosChip extends StatelessWidget {
               Container(width: 8, height: 8, decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle)),
               const SizedBox(width: 6),
             ],
-            Text(label, style: TextStyle(fontSize: 12.5, color: dark ? Colors.white : const Color(0xFF1C1C1E))),
+            Text(label,
+                style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    color: selected
+                        ? Colors.white
+                        : (dark ? Colors.white : const Color(0xFF1C1C1E)))),
           ]),
         ),
       ),

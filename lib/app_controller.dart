@@ -170,6 +170,14 @@ class AppController extends ChangeNotifier {
             entry.value.baseUrl = b.isNotEmpty ? b : entry.value.defaultBaseUrl;
           }
         }
+        // 用户添加的自定义供应商全量恢复
+        for (final e in pm.entries) {
+          if (providers.containsKey(e.key) || e.value is! Map) continue;
+          final saved = Map<String, dynamic>.from(e.value as Map);
+          if (saved['isCustom'] != true) continue;
+          final p = ProviderConfig.fromJson(saved);
+          if (p.id.isNotEmpty && p.baseUrl.isNotEmpty) providers[p.id] = p;
+        }
       }
 
       if (cfg['host'] is Map) {
@@ -515,7 +523,72 @@ class AppController extends ChangeNotifier {
     return true;
   }
 
-  void saveProvider(String pid, {String? newKey, String? newBaseUrl}) {
+  /// 成员行显示的供应商名：自定义供应商显示其名称，内置保持原标签。
+  String providerLabelOf(MemberConfig m) {
+    final p = providers[m.providerId];
+    if (p != null && p.isCustom) return p.name;
+    return m.providerLabel;
+  }
+
+  /// 添加自定义供应商（OpenAI 兼容接口），返回新供应商 id。
+  String addProvider({
+    required String name,
+    required String baseUrl,
+    required String apiKey,
+    required String model,
+  }) {
+    final trimmed = name.trim();
+    const palette = [
+      0xFF0EA5E9, 0xFF8B5CF6, 0xFFEC4899, 0xFFF97316,
+      0xFF14B8A6, 0xFF6366F1, 0xFFD97706, 0xFF64748B,
+    ];
+    final customCount = providers.values.where((p) => p.isCustom).length;
+    final p = ProviderConfig(
+      id: AppHelpers.genId('provider'),
+      name: trimmed,
+      shortName: trimmed.isEmpty
+          ? '?'
+          : trimmed.substring(
+              0,
+              trimmed.length >= 2 && RegExp(r'^[A-Za-z]').hasMatch(trimmed)
+                  ? 2
+                  : 1),
+      badgeColorValue: palette[customCount % palette.length],
+      defaultBaseUrl: baseUrl.trim(),
+      baseUrl: baseUrl.trim(),
+      keyPlaceholder: '粘贴 API Key',
+      keyLink: '',
+      apiKey: apiKey.trim(),
+      modelPresets: [model.trim()],
+      isCustom: true,
+    );
+    providers[p.id] = p;
+    _persistConfig();
+    notifyListeners();
+    return p.id;
+  }
+
+  /// 删除自定义供应商；正在使用它的成员切回 AMD 通道。
+  bool deleteProvider(String pid) {
+    final p = providers[pid];
+    if (p == null || !p.isCustom) return false;
+    providers.remove(pid);
+    fetchedModels.remove(pid);
+    storage.setJson('mmchat_fetched_models_v1', fetchedModels);
+    for (final m in members) {
+      if (m.providerId == pid) {
+        m.providerId = 'amd';
+        statusMap.remove(m.id);
+      }
+    }
+    _persistStatus();
+    _persistConfig();
+    notifyListeners();
+    return true;
+  }
+
+  void saveProvider(String pid,
+      {String? newKey, String? newBaseUrl, String? newName, String? newModel}) {
     final p = providers[pid];
     if (p == null) return;
     bool changedKey = false;
@@ -529,6 +602,14 @@ class AppController extends ChangeNotifier {
     if (newBaseUrl != null) {
       final b = newBaseUrl.trim();
       p.baseUrl = b.isNotEmpty ? b : p.defaultBaseUrl;
+    }
+    if (p.isCustom && newName != null && newName.trim().isNotEmpty) {
+      p.name = newName.trim();
+      p.shortName = p.name.substring(
+          0, p.name.length >= 2 && RegExp(r'^[A-Za-z]').hasMatch(p.name) ? 2 : 1);
+    }
+    if (p.isCustom && newModel != null && newModel.trim().isNotEmpty) {
+      p.modelPresets = [newModel.trim()];
     }
     if (changedKey) _invalidateProviderStatus(pid);
     _persistConfig();
@@ -549,15 +630,15 @@ class AppController extends ChangeNotifier {
     if (p == null || p.apiKey.trim().isEmpty) {
       return '请先填写并保存 Key';
     }
-    final target = members.firstWhere(
-      (m) => m.providerId == pid,
-      orElse: () => host,
-    );
+    final related = members.where((m) => m.providerId == pid).toList();
+    final testModel = related.isNotEmpty
+        ? related.first.model
+        : (p.modelPresets.isNotEmpty ? p.modelPresets.first : host.model);
     try {
       await ApiService.chatCompletion(
         baseUrl: getEffectiveBaseUrl(pid),
         apiKey: p.apiKey,
-        model: target.model,
+        model: testModel,
         providerId: pid,
         messages: const [
           {'role': 'user', 'content': '回复OK'}
