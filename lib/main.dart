@@ -91,7 +91,7 @@ ThemeData buildAppTheme(Brightness brightness) {
       surfaceTintColor: Colors.transparent,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(24),
         side: BorderSide(color: outline, width: 0.7),
       ),
     ),
@@ -175,14 +175,14 @@ ThemeData buildAppTheme(Brightness brightness) {
       backgroundColor: isDark ? const Color(0xFF1C1C1E) : Colors.white,
       surfaceTintColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       dragHandleColor: scheme.outlineVariant,
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: isDark ? const Color(0xFF242526) : Colors.white,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       titleTextStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: scheme.onSurface),
     ),
     snackBarTheme: SnackBarThemeData(
@@ -217,7 +217,7 @@ ThemeData buildAppTheme(Brightness brightness) {
       color: isDark ? const Color(0xFF2C2C2E) : Colors.white,
       surfaceTintColor: Colors.transparent,
       elevation: 8,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       textStyle: TextStyle(fontSize: 15, color: scheme.onSurface),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: scheme.primary),

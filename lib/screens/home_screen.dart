@@ -320,10 +320,10 @@ class _NavItem extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Material(
         color: selected ? scheme.surfaceContainerHighest.withValues(alpha: 0.55) : Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             child: Row(
@@ -415,7 +415,7 @@ void _showGroupEditor(BuildContext context, AppController c,
               ...c.members.map((m) {
                 final sel = checked.contains(m.id);
                 return InkWell(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                   onTap: () => setSheet(() {
                     if (sel) { checked.remove(m.id); } else { checked.add(m.id); }
                   }),

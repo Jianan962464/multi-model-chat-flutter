@@ -166,7 +166,7 @@ class MainActivity : FlutterActivity() {
                 try {
                     val name = queryDisplayName(uri) ?: "附件"
                     val raw = contentResolver.openInputStream(uri)?.use { input ->
-                        val buffer = ByteArray(8 * 1024 * 1024 + 1)
+                        val buffer = ByteArray(16 * 1024 * 1024 + 1)
                         var total = 0
                         while (total < buffer.size) {
                             val read = input.read(buffer, total, buffer.size - total)

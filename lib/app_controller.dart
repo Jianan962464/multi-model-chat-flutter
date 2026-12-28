@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -379,13 +380,13 @@ class AppController extends ChangeNotifier {
       statusMap = stMap.map((k, v) => MapEntry(k, v.toString()));
     }
 
-    final crList = storage.getJsonList('mmchat_custom_roles_v1');
+    final crList = storage.getJsonList(StorageService.kCustomRoles);
     if (crList != null) {
       customRoles = crList.whereType<Map>()
           .map((e) => RolePreset.fromJson(Map<String, dynamic>.from(e)))
           .where((r) => r.name.isNotEmpty).toList();
     }
-    final fm = storage.getJsonMap('mmchat_fetched_models_v1');
+    final fm = storage.getJsonMap(StorageService.kFetchedModels);
     if (fm != null) {
       fetchedModels = fm.map((k, v) => MapEntry(
           k, (v is List ? v : const []).map((e) => e.toString()).toList()));
@@ -1314,7 +1315,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _persistCustomRoles() => storage.setJson(
-      'mmchat_custom_roles_v1', customRoles.map((e) => e.toJson()).toList());
+      StorageService.kCustomRoles, customRoles.map((e) => e.toJson()).toList());
 
   void saveCustomRole(RolePreset role) {
     final i = customRoles.indexWhere((r) => r.id == role.id);
@@ -1687,5 +1688,126 @@ class AppController extends ChangeNotifier {
     }
     final safe = t.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
     return shareMarkdownFile('$safe.md', buf.toString());
+  }
+
+  // ---- 一键备份：导出/导入全部本地数据（换包名迁移用）----
+  static const String kBackupApp = 'hanlin';
+  static const int kBackupFormat = 1;
+
+  /// 导出全部数据为 JSON 备份文件并分享。文件含 API Key，只应自己保管。
+  Future<bool> exportBackup() async {
+    // 先把内存状态落盘，保证备份是最新
+    await _persistConfig();
+    await _persistGroups();
+    await _persistDm();
+    await _persistTasks();
+    await _persistStats();
+    await _persistStatus();
+    await storage.setJson(StorageService.kActiveGroup, {'id': activeGroupId});
+    final data = <String, dynamic>{};
+    for (final k in StorageService.allKeys) {
+      final v = storage.getRawJson(k);
+      if (v != null) data[k] = v;
+    }
+    final backup = {
+      'app': kBackupApp,
+      'format': kBackupFormat,
+      'exportedAt': DateTime.now().toIso8601String(),
+      'data': data,
+    };
+    final name = 'hanlin-backup-${AppHelpers.todayKey()}.json';
+    return shareMarkdownFile(name, jsonEncode(backup));
+  }
+
+  /// 选备份文件并校验。取消返回 null；格式不对抛 FormatException（人话）。
+  Future<Map<String, dynamic>?> pickBackupFile() async {
+    const channel = MethodChannel('mmchat/files');
+    final picked = await channel.invokeListMethod<dynamic>('pickFiles');
+    if (picked == null || picked.isEmpty) return null;
+    final item = picked.first;
+    if (item is! Map) throw const FormatException('没读到文件内容，请重新选择');
+    final b64 = item['base64']?.toString() ?? '';
+    if (b64.isEmpty) throw const FormatException('文件是空的，请重新选择');
+    final String text;
+    try {
+      text = utf8.decode(base64Decode(b64));
+    } catch (_) {
+      throw const FormatException('这不是翰林院备份文件（读不出文本）');
+    }
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(text);
+    } catch (_) {
+      throw const FormatException('这不是翰林院备份文件（JSON 损坏或文件过大被截断）');
+    }
+    if (decoded is! Map) {
+      throw const FormatException('这不是翰林院备份文件');
+    }
+    final backup = Map<String, dynamic>.from(decoded);
+    if (backup['app'] != kBackupApp || backup['data'] is! Map) {
+      throw const FormatException('这不是翰林院备份文件，请选 hanlin-backup 开头的 JSON');
+    }
+    final fmt = (backup['format'] as num?)?.toInt() ?? 0;
+    if (fmt > kBackupFormat) {
+      throw const FormatException('备份文件版本比当前 App 新，请先升级 App 再导入');
+    }
+    final data = Map<String, dynamic>.from(backup['data'] as Map);
+    if (!data.containsKey(StorageService.kConfig)) {
+      throw const FormatException('备份文件不完整（缺供应商与成员配置）');
+    }
+    return backup;
+  }
+
+  /// 备份内容摘要（导入确认弹窗用）。
+  String backupSummary(Map<String, dynamic> backup) {
+    final data = Map<String, dynamic>.from(backup['data'] as Map);
+    final cfg = data[StorageService.kConfig] is Map
+        ? Map<String, dynamic>.from(data[StorageService.kConfig] as Map)
+        : const <String, dynamic>{};
+    final providers = cfg['providers'] is Map ? (cfg['providers'] as Map).length : 0;
+    final members = cfg['members'] is List ? (cfg['members'] as List).length : 0;
+    final groupsN = data[StorageService.kGroups] is List
+        ? (data[StorageService.kGroups] as List).length : 0;
+    final tasksN = data[StorageService.kTasks] is List
+        ? (data[StorageService.kTasks] as List).length : 0;
+    final at = backup['exportedAt']?.toString() ?? '';
+    final when = at.length >= 16 ? at.substring(0, 16).replaceFirst('T', ' ') : at;
+    return '导出时间 $when\n供应商 $providers 个 · 成员 $members 位 · 群聊 $groupsN 个 · 派活存档 $tasksN 条\n含 API Key、单聊与自定义角色。导入将覆盖当前全部数据。';
+  }
+
+  /// 应用备份：覆盖全部本地数据并重载状态。
+  Future<void> applyBackup(Map<String, dynamic> backup) async {
+    final data = Map<String, dynamic>.from(backup['data'] as Map);
+    for (final k in StorageService.allKeys) {
+      if (data.containsKey(k) && data[k] != null) {
+        await storage.setJson(k, data[k] as Object);
+      } else {
+        await storage.removeKey(k);
+      }
+    }
+    // 重载：回默认再叠加备份（与冷启动同一路径，pending 自动恢复为中断）
+    themeMode = ThemeMode.system;
+    hostSummaryEnabled = true;
+    deletedBuiltinProviders = {};
+    groups = [];
+    dmMsgs = {};
+    tasks = [];
+    customRoles = [];
+    fetchedModels = {};
+    statsByMember = {};
+    statusMap = {};
+    dispatchTitle = '';
+    dispatchContent = '';
+    dispatchAttachments = [];
+    _initDefaults();
+    _loadSaved();
+    _ensureTodayStats();
+    dispatchSelected = {};
+    dispatchRoles = {};
+    for (var i = 0; i < members.length; i++) {
+      dispatchSelected[members[i].id] = members[i].enabled;
+      dispatchRoles[members[i].id] = kRolePresets[i % kRolePresets.length].name;
+    }
+    notifyListeners();
   }
 }

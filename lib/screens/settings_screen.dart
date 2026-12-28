@@ -534,6 +534,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _exportBackup() async {
+    final ok = await showIosConfirm(context,
+        title: '导出全部数据',
+        content: '将导出供应商、API Key、成员、群聊、单聊、派活存档与自定义角色为一个备份文件。文件含明文 Key，只自己保管，不要发给别人。',
+        confirmLabel: '导出');
+    if (ok != true || !mounted) return;
+    final done = await widget.controller.exportBackup();
+    if (!done && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('导出失败，请重试')));
+    }
+  }
+
+  Future<void> _importBackup() async {
+    final c = widget.controller;
+    Map<String, dynamic>? backup;
+    try {
+      backup = await c.pickBackupFile();
+    } on FormatException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+      return;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('选择文件失败，请重试')));
+      }
+      return;
+    }
+    if (backup == null || !mounted) return;
+    final ok = await showIosConfirm(context,
+        title: '导入备份并覆盖',
+        content: c.backupSummary(backup),
+        confirmLabel: '覆盖导入');
+    if (ok != true || !mounted) return;
+    await c.applyBackup(backup);
+    if (mounted) {
+      setState(() { _expandedProviderId = null; _draftPreset = null; });
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('已导入备份，供应商、Key、成员与记录已恢复')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -635,6 +680,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   sectionTitle('数据'),
                   groupCard([
                     navRow(
+                      leading: iconTile(Icons.save_alt_rounded, const Color(0xFF34C759)),
+                      title: '导出全部数据（备份）',
+                      subtitle: '供应商 · Key · 成员 · 聊天 · 派活',
+                      trailing: Icon(Icons.chevron_right_rounded,
+                          size: 20, color: scheme.outline),
+                      onTap: _exportBackup,
+                    ),
+                    hairline(),
+                    navRow(
+                      leading: iconTile(Icons.upload_file_rounded, const Color(0xFFFF9500)),
+                      title: '导入备份恢复',
+                      subtitle: '选 hanlin-backup 文件 · 覆盖当前数据',
+                      trailing: Icon(Icons.chevron_right_rounded,
+                          size: 20, color: scheme.outline),
+                      onTap: _importBackup,
+                    ),
+                    hairline(),
+                    navRow(
                       leading: iconTile(Icons.ios_share_rounded, const Color(0xFF007AFF)),
                       title: '导出聊天记录',
                       subtitle: '全部群聊与单聊 · Markdown',
@@ -660,12 +723,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ]),
                   sectionTitle('外观'),
-                  // 与成员卡等全页分组卡同为 24 圆角白卡；内层分段轨道 14，
-                  // 12 内边距使内外圆角同心（24-12=12≈轨道视觉半径）。
-                  groupCard([
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: IosSegmented<ThemeMode>(
+                  // 分段控件本身即一层灰轨道+白滑块，不再套白卡（去套娃）。
+                  IosSegmented<ThemeMode>(
                         value: c.themeMode,
                         options: const [
                           (ThemeMode.system, Icons.brightness_auto_outlined, '跟随系统'),
@@ -674,8 +733,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ],
                         onChanged: c.setThemeMode,
                       ),
-                    ),
-                  ]),
                   sectionTitle('成员管理'),
                   groupCard([
                     _MemberRow(
@@ -827,7 +884,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ]),
                   const SizedBox(height: 22),
                   Center(
-                    child: Text('翰林院 · v1.9.3',
+                    child: Text('翰林院 · v1.9.4',
                         style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,

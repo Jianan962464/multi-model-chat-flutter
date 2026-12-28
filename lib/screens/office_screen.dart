@@ -184,7 +184,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
                           final selected = current == p.name;
                           return ListTile(
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(14),
                               side: BorderSide(
                                   color: selected
                                       ? Theme.of(ctx).colorScheme.primary
@@ -310,12 +310,12 @@ class _OfficeScreenState extends State<OfficeScreen> {
                     final st = c.getStat(m.id);
                     return InkWell(
                       onTap: () => widget.onOpenDm(m),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(14),
                       child: Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
                           color: theme.colorScheme.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(18),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -549,7 +549,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
                       margin: const EdgeInsets.only(bottom: 8),
                       decoration: BoxDecoration(
                         color: theme.colorScheme.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(18),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,

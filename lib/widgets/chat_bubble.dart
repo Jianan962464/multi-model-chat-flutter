@@ -132,7 +132,7 @@ class ChatBubble extends StatelessWidget {
                     ),
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                     child: Image.memory(
                       base64Decode(a.dataBase64),
                       width: 180,
@@ -152,7 +152,7 @@ class ChatBubble extends StatelessWidget {
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   decoration: BoxDecoration(
                     color: scheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -241,7 +241,7 @@ class ChatBubble extends StatelessWidget {
           ),
           codeblockDecoration: BoxDecoration(
             color: scheme.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
           ),
           blockquoteDecoration: BoxDecoration(
             border: Border(left: BorderSide(color: scheme.outlineVariant, width: 3)),
