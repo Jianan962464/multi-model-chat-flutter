@@ -20,6 +20,18 @@ class _DmViewState extends State<DmView> {
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   List<ChatAttachment> _pending = [];
+  QuoteRef? _quote;
+  final FocusNode _inputFocus = FocusNode();
+
+  @override
+  void didUpdateWidget(DmView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.memberId != widget.memberId) {
+      _quote = null;
+      _pending = [];
+      _inputController.clear();
+    }
+  }
 
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -43,11 +55,15 @@ class _DmViewState extends State<DmView> {
     final text = _inputController.text.trim();
     if (text.isEmpty && _pending.isEmpty) return;
     final attachments = _pending;
+    final quote = _quote;
     _inputController.clear();
-    setState(() => _pending = []);
+    setState(() {
+      _pending = [];
+      _quote = null;
+    });
     _scrollToBottom();
-    await widget.controller
-        .sendDmMessage(widget.memberId, text, attachments: attachments);
+    await widget.controller.sendDmMessage(widget.memberId, text,
+        attachments: attachments, quote: quote);
     _scrollToBottom();
   }
 
@@ -55,6 +71,7 @@ class _DmViewState extends State<DmView> {
   void dispose() {
     _inputController.dispose();
     _scrollController.dispose();
+    _inputFocus.dispose();
     super.dispose();
   }
 
@@ -115,6 +132,10 @@ class _DmViewState extends State<DmView> {
                       message: msg,
                       sender: msg.role == 'user' ? null : member,
                       onRetry: () => c.retryDmMessage(member.id, msg.id),
+                      onQuote: (m) {
+                        setState(() => _quote = QuoteRef.fromMessage(m));
+                        _inputFocus.requestFocus();
+                      },
                     );
                   },
                 ),
@@ -123,6 +144,11 @@ class _DmViewState extends State<DmView> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (_quote != null)
+                QuoteBar(
+                  quote: _quote!,
+                  onCancel: () => setState(() => _quote = null),
+                ),
               PendingAttachmentsRow(
                 attachments: _pending,
                 onRemove: (i) => setState(() => _pending.removeAt(i)),
@@ -134,6 +160,7 @@ class _DmViewState extends State<DmView> {
                   Expanded(
                 child: TextField(
                   controller: _inputController,
+                  focusNode: _inputFocus,
                   minLines: 1,
                   maxLines: 4,
                   textInputAction: TextInputAction.send,

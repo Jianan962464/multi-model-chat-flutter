@@ -247,6 +247,30 @@ class ChatAttachment {
       );
 }
 
+/// 被引用消息的快照：原消息被清空/不在上下文窗口时，引用内容仍可展示并喂给模型。
+class QuoteRef {
+  final String msgId;
+  final String senderName;
+  final String excerpt;
+  const QuoteRef({required this.msgId, required this.senderName, required this.excerpt});
+
+  factory QuoteRef.fromMessage(ChatMessage m) {
+    var text = m.content.trim();
+    if (text.isEmpty && m.attachments.isNotEmpty) {
+      text = m.attachments.map((a) => a.isImage ? '[图片 ${a.name}]' : '[文件 ${a.name}]').join(' ');
+    }
+    if (text.length > 2000) text = '${text.substring(0, 2000)}…';
+    return QuoteRef(msgId: m.id, senderName: m.senderName, excerpt: text);
+  }
+
+  Map<String, dynamic> toJson() => {'msgId': msgId, 'senderName': senderName, 'excerpt': excerpt};
+  factory QuoteRef.fromJson(Map<String, dynamic> j) => QuoteRef(
+        msgId: j['msgId'] as String? ?? '',
+        senderName: j['senderName'] as String? ?? '',
+        excerpt: j['excerpt'] as String? ?? '',
+      );
+}
+
 class ChatMessage {
   final String id;
   final String role; // 'user' | 'assistant'
@@ -257,6 +281,7 @@ class ChatMessage {
   String error;
   int ts;
   List<ChatAttachment> attachments;
+  final QuoteRef? quote;
 
   ChatMessage({
     required this.id,
@@ -268,6 +293,7 @@ class ChatMessage {
     this.error = '',
     required this.ts,
     this.attachments = const [],
+    this.quote,
   });
 
   Map<String, dynamic> toJson() => {
@@ -280,6 +306,7 @@ class ChatMessage {
         'error': error,
         'ts': ts,
         'attachments': attachments.map((e) => e.toJson()).toList(),
+        if (quote != null) 'quote': quote!.toJson(),
       };
 
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
@@ -301,6 +328,9 @@ class ChatMessage {
                     ChatAttachment.fromJson(Map<String, dynamic>.from(e)))
                 .toList()
             : const [],
+        quote: j['quote'] is Map
+            ? QuoteRef.fromJson(Map<String, dynamic>.from(j['quote'] as Map))
+            : null,
       );
 }
 

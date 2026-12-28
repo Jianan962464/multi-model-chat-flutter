@@ -20,6 +20,8 @@ class _GroupChatViewState extends State<GroupChatView> {
   final TextEditingController _inputController = TextEditingController();
   int _lastMsgCount = 0;
   List<ChatAttachment> _pending = [];
+  QuoteRef? _quote;
+  final FocusNode _inputFocus = FocusNode();
 
   bool _isNearBottom() {
     if (!_scrollController.hasClients) return true;
@@ -66,10 +68,14 @@ class _GroupChatViewState extends State<GroupChatView> {
       return;
     }
     final attachments = _pending;
+    final quote = _quote;
     _inputController.clear();
-    setState(() => _pending = []);
+    setState(() {
+      _pending = [];
+      _quote = null;
+    });
     await widget.controller
-        .sendGroupMessage(text, attachments: attachments);
+        .sendGroupMessage(text, attachments: attachments, quote: quote);
     if (_isNearBottom()) _scrollToBottom();
   }
 
@@ -77,6 +83,7 @@ class _GroupChatViewState extends State<GroupChatView> {
   void dispose() {
     _scrollController.dispose();
     _inputController.dispose();
+    _inputFocus.dispose();
     super.dispose();
   }
 
@@ -167,6 +174,10 @@ class _GroupChatViewState extends State<GroupChatView> {
                       message: msg,
                       sender: msg.role == 'user' ? null : c.getEntity(msg.senderId),
                       onRetry: () => c.retryGroupMessage(msg.id),
+                      onQuote: (m) {
+                        setState(() => _quote = QuoteRef.fromMessage(m));
+                        _inputFocus.requestFocus();
+                      },
                     );
                   },
                 ),
@@ -174,6 +185,11 @@ class _GroupChatViewState extends State<GroupChatView> {
         ComposerShell(
           child: Column(
             children: [
+              if (_quote != null)
+                QuoteBar(
+                  quote: _quote!,
+                  onCancel: () => setState(() => _quote = null),
+                ),
               PendingAttachmentsRow(
                 attachments: _pending,
                 onRemove: (i) => setState(() => _pending.removeAt(i)),
@@ -202,6 +218,7 @@ class _GroupChatViewState extends State<GroupChatView> {
                   Expanded(
                     child: TextField(
                       controller: _inputController,
+                      focusNode: _inputFocus,
                       minLines: 1,
                       maxLines: 4,
                       textInputAction: TextInputAction.send,

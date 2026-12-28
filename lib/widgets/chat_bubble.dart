@@ -77,13 +77,56 @@ class ChatBubble extends StatelessWidget {
   final ChatMessage message;
   final MemberConfig? sender;
   final VoidCallback? onRetry;
+  final ValueChanged<ChatMessage>? onQuote;
 
   const ChatBubble({
     super.key,
     required this.message,
     this.sender,
     this.onRetry,
+    this.onQuote,
   });
+
+  bool get _quotable =>
+      onQuote != null &&
+      message.state == MsgState.done &&
+      (message.content.trim().isNotEmpty || message.attachments.isNotEmpty);
+
+  void _showMenu(BuildContext context) {
+    if (!_quotable) return;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.format_quote_rounded),
+              title: const Text('引用这条消息'),
+              onTap: () {
+                Navigator.pop(ctx);
+                onQuote!(message);
+              },
+            ),
+            if (message.content.trim().isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.copy_rounded),
+                title: const Text('复制原文'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Clipboard.setData(ClipboardData(text: message.content));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('已复制原文'), duration: Duration(seconds: 1)),
+                  );
+                },
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -250,6 +293,62 @@ class ChatBubble extends StatelessWidget {
       );
     }();
 
+    final quote = message.quote;
+    final bubbleChild = (quote == null ||
+            message.state == MsgState.pending ||
+            message.state == MsgState.error)
+        ? contentWidget
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
+                decoration: BoxDecoration(
+                  color: (isDark ? Colors.white : Colors.black)
+                      .withValues(alpha: isDark ? 0.07 : 0.045),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border(
+                    left: BorderSide(
+                      color: scheme.primary.withValues(alpha: 0.65),
+                      width: 3,
+                    ),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      quote.senderName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      quote.excerpt,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.4,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              contentWidget,
+            ],
+          );
+
     final col = Column(
       crossAxisAlignment: isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       children: [
@@ -292,40 +391,66 @@ class ChatBubble extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 4),
-        Container(
-          constraints: BoxConstraints(
-            maxWidth: MediaQuery.of(context).size.width * (isUser ? 0.82 : 0.92),
+        GestureDetector(
+          onLongPress: _quotable ? () => _showMenu(context) : null,
+          child: Container(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.of(context).size.width * (isUser ? 0.82 : 0.92),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: bubbleBg,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: (isDark ? Colors.white : Colors.black).withValues(alpha: isDark ? 0.06 : 0.04), width: 0.7),
+            ),
+            child: bubbleChild,
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: bubbleBg,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: (isDark ? Colors.white : Colors.black).withValues(alpha: isDark ? 0.06 : 0.04), width: 0.7),
-          ),
-          child: contentWidget,
         ),
-        if (message.state == MsgState.done && message.content.trim().isNotEmpty)
+        if (message.state == MsgState.done &&
+            (message.content.trim().isNotEmpty || _quotable))
           Padding(
             padding: const EdgeInsets.only(top: 1),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(999),
-              onTap: () {
-                Clipboard.setData(ClipboardData(text: message.content));
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('已复制原文'), duration: Duration(seconds: 1)),
-                );
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.copy_rounded, size: 13, color: scheme.onSurfaceVariant),
-                    const SizedBox(width: 4),
-                    Text('复制', style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)),
-                  ],
-                ),
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (message.content.trim().isNotEmpty)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: message.content));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('已复制原文'), duration: Duration(seconds: 1)),
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.copy_rounded, size: 13, color: scheme.onSurfaceVariant),
+                          const SizedBox(width: 4),
+                          Text('复制', style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (_quotable)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: () => onQuote!(message),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.format_quote_rounded, size: 13, color: scheme.onSurfaceVariant),
+                          const SizedBox(width: 4),
+                          Text('引用', style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         if (isErr && onRetry != null)
@@ -361,6 +486,72 @@ class ChatBubble extends StatelessWidget {
           Flexible(child: col),
         ],
       ),
+      ),
+    );
+  }
+}
+
+/// 输入框上方引用条：显示被引用者与摘要，可取消。群聊与单聊共用。
+class QuoteBar extends StatelessWidget {
+  final QuoteRef quote;
+  final VoidCallback onCancel;
+  const QuoteBar({super.key, required this.quote, required this.onCancel});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(10, 7, 4, 7),
+      decoration: BoxDecoration(
+        color: (dark ? Colors.white : Colors.black)
+            .withValues(alpha: dark ? 0.07 : 0.045),
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: scheme.primary.withValues(alpha: 0.65), width: 3),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '引用 ${quote.senderName}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.primary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  quote.excerpt,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.4,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: onCancel,
+            tooltip: '取消引用',
+            iconSize: 18,
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.close_rounded, color: scheme.onSurfaceVariant),
+          ),
+        ],
       ),
     );
   }

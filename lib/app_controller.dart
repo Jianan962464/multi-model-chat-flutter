@@ -979,7 +979,12 @@ class AppController extends ChangeNotifier {
   /// 组装一条用户消息的 API content：文本 + 文本文件内容 + 图片（vision 格式）。
   /// 历史图片默认只发占位说明，避免每轮重复上传大图耗额度；最新一条发原图。
   dynamic _apiUserContent(ChatMessage m, {required bool includeImages}) {
-    final buf = StringBuffer(m.content);
+    final buf = StringBuffer();
+    final q = m.quote;
+    if (q != null) {
+      buf.write('【引用 ${q.senderName} 的消息】\n${q.excerpt}\n\n【我的回复】\n');
+    }
+    buf.write(m.content);
     for (final a in m.attachments.where((e) => !e.isImage)) {
       buf.write('\n\n【附件文件：${a.name}】\n${a.textContent}');
     }
@@ -1034,7 +1039,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> sendGroupMessage(String rawText,
-      {List<ChatAttachment> attachments = const []}) async {
+      {List<ChatAttachment> attachments = const [], QuoteRef? quote}) async {
     final text = rawText.trim();
     if (text.isEmpty && attachments.isEmpty) return;
 
@@ -1051,6 +1056,7 @@ class AppController extends ChangeNotifier {
       content: text,
       ts: DateTime.now().millisecondsSinceEpoch,
       attachments: attachments,
+      quote: quote,
     );
     final snapshot = [...groupMsgs, userMsg];
     groupMsgs.add(userMsg);
@@ -1139,7 +1145,8 @@ class AppController extends ChangeNotifier {
               },
               {
                 'role': 'user',
-                'content': '用户问题：$text\n\n各成员回复：\n$digest'
+                'content':
+                    '用户问题：${quote == null ? '' : '（引用 ${quote.senderName}：${quote.excerpt}）'}$text\n\n各成员回复：\n$digest'
               }
             ],
           );
@@ -1215,7 +1222,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> sendDmMessage(String memberId, String rawText,
-      {List<ChatAttachment> attachments = const []}) async {
+      {List<ChatAttachment> attachments = const [], QuoteRef? quote}) async {
     final text = rawText.trim();
     final m = getEntity(memberId);
     if ((text.isEmpty && attachments.isEmpty) || m == null) return;
@@ -1229,6 +1236,7 @@ class AppController extends ChangeNotifier {
       content: text,
       ts: DateTime.now().millisecondsSinceEpoch,
       attachments: attachments,
+      quote: quote,
     );
     final snapshot = [...list, userMsg];
     final pMsg = ChatMessage(
