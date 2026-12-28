@@ -55,7 +55,7 @@ ThemeData buildAppTheme(Brightness brightness) {
   final outline = scheme.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.7);
 
   return base.copyWith(
-    scaffoldBackgroundColor: isDark ? const Color(0xFF000000) : const Color(0xFFF2F2F7),
+    scaffoldBackgroundColor: isDark ? const Color(0xFF111113) : const Color(0xFFF7F7F5),
     textTheme: base.textTheme.copyWith(
       titleLarge: base.textTheme.titleLarge?.copyWith(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.2),
       titleMedium: base.textTheme.titleMedium?.copyWith(fontSize: 15.5, fontWeight: FontWeight.w600),

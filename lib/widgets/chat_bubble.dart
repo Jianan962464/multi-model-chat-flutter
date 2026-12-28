@@ -96,15 +96,16 @@ class ChatBubble extends StatelessWidget {
 
     Color bubbleBg;
     Color? accent;
+    // Muse 式：浅色大圆角气泡铺底，用户浅蓝灰，成员白/浅灰，主持暖色微染。
     if (isUser) {
-      bubbleBg = isDark ? const Color(0xFF2F2F2F) : const Color(0xFFF0F0EC);
+      bubbleBg = isDark ? const Color(0xFF2E3A4A) : const Color(0xFFE8EEF7);
     } else if (isErr) {
       bubbleBg = scheme.errorContainer.withValues(alpha: isDark ? 0.55 : 0.7);
     } else if (isHost) {
-      bubbleBg = Colors.transparent;
+      bubbleBg = isDark ? const Color(0xFF2A241C) : const Color(0xFFFFF6E8);
       accent = const Color(0xFFD97706);
     } else {
-      bubbleBg = Colors.transparent;
+      bubbleBg = isDark ? const Color(0xFF1E1E20) : Colors.white;
       accent = sender?.color;
     }
 
@@ -293,16 +294,13 @@ class ChatBubble extends StatelessWidget {
         const SizedBox(height: 4),
         Container(
           constraints: BoxConstraints(
-            maxWidth: MediaQuery.of(context).size.width * (isUser ? 0.78 : 0.88),
+            maxWidth: MediaQuery.of(context).size.width * (isUser ? 0.82 : 0.92),
           ),
-          padding: isUser
-              ? const EdgeInsets.symmetric(horizontal: 16, vertical: 10)
-              : (isErr
-                  ? const EdgeInsets.symmetric(horizontal: 14, vertical: 10)
-                  : EdgeInsets.zero),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
             color: bubbleBg,
-            borderRadius: BorderRadius.circular(isUser ? 22 : 16),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: (isDark ? Colors.white : Colors.black).withValues(alpha: isDark ? 0.06 : 0.04), width: 0.7),
           ),
           child: contentWidget,
         ),
@@ -349,14 +347,14 @@ class ChatBubble extends StatelessWidget {
         child: Transform.translate(offset: Offset(0, 6 * (1 - t)), child: child),
       ),
       child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 16),
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 14),
       child: Row(
         mainAxisAlignment: isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (!isUser && sender != null) ...[
             Padding(
-              padding: const EdgeInsets.only(top: 20, right: 8),
+              padding: const EdgeInsets.only(top: 22, right: 8),
               child: MemberAvatar(member: sender!, size: 28),
             ),
           ],
