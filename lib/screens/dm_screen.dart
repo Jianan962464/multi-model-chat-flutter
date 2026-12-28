@@ -130,6 +130,7 @@ class _DmViewState extends State<DmView> {
                     final msg = list[i];
                     return ChatBubble(
                       message: msg,
+                      showSender: false,
                       sender: msg.role == 'user' ? null : member,
                       onRetry: () => c.retryDmMessage(member.id, msg.id),
                       onQuote: (m) {
@@ -204,7 +205,25 @@ class DmScreen extends StatelessWidget {
       builder: (context, _) {
         final member = controller.getEntity(memberId);
         return Scaffold(
-          appBar: AppBar(title: Text(member?.name ?? '单独对话')),
+          appBar: AppBar(
+            centerTitle: true,
+            toolbarHeight: 76,
+            title: member == null
+                ? const Text('单独对话')
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      MemberAvatar(
+                          member: member,
+                          status: controller.getEntityStatus(member.id),
+                          size: 40),
+                      const SizedBox(height: 3),
+                      Text(member.name,
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+          ),
           body: SafeArea(
             top: false,
             child: DmView(controller: controller, memberId: memberId),

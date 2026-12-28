@@ -79,12 +79,17 @@ class ChatBubble extends StatelessWidget {
   final VoidCallback? onRetry;
   final ValueChanged<ChatMessage>? onQuote;
 
+  /// 单聊（Muse 形式）为 false：气泡不带头像与名字，身份只在顶栏中间。
+  /// 群聊为 true：保留头像、名字与主持标识以区分发言者。
+  final bool showSender;
+
   const ChatBubble({
     super.key,
     required this.message,
     this.sender,
     this.onRetry,
     this.onQuote,
+    this.showSender = true,
   });
 
   bool get _quotable =>
@@ -355,7 +360,7 @@ class ChatBubble extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (!isUser) ...[
+            if (!isUser && showSender) ...[
               Text(
                 message.senderName,
                 style: TextStyle(
@@ -477,7 +482,7 @@ class ChatBubble extends StatelessWidget {
         mainAxisAlignment: isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (!isUser && sender != null) ...[
+          if (!isUser && showSender && sender != null) ...[
             Padding(
               padding: const EdgeInsets.only(top: 22, right: 8),
               child: MemberAvatar(member: sender!, size: 28),

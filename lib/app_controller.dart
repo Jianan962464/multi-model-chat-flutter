@@ -948,10 +948,43 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 删除某个群聊的全部聊天记录，群本身保留。
+  bool clearGroupChat(String id) {
+    final g = groups.where((e) => e.id == id).firstOrNull;
+    if (g == null || g.msgs.isEmpty) return false;
+    g.msgs = [];
+    _persistGroups();
+    notifyListeners();
+    return true;
+  }
+
+  /// 删除与某位成员的单聊记录，成员本身保留。
+  bool clearDmChat(String memberId) {
+    final list = dmMsgs[memberId];
+    if (list == null || list.isEmpty) return false;
+    dmMsgs.remove(memberId);
+    _persistDm();
+    notifyListeners();
+    return true;
+  }
+
+  /// 解散群聊：群与记录一并删除。解散最后一个群时自动新建一个空的默认群，
+  /// 保证 App 始终有一个可用群聊，不会无处可去。
   bool deleteGroup(String id) {
-    if (groups.length <= 1) return false;
+    if (!groups.any((g) => g.id == id)) return false;
     groups.removeWhere((g) => g.id == id);
-    if (activeGroupId == id) {
+    if (groups.isEmpty) {
+      groups = [
+        GroupChat(
+          id: AppHelpers.genId('group'),
+          name: '群聊',
+          memberIds: const [],
+          createdAt: DateTime.now().millisecondsSinceEpoch,
+        )
+      ];
+    }
+    if (activeGroupId == id ||
+        !groups.any((g) => g.id == activeGroupId)) {
       activeGroupId = groups.first.id;
       storage.setJson(StorageService.kActiveGroup, {'id': activeGroupId});
     }

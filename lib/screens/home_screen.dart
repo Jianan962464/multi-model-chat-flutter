@@ -86,6 +86,9 @@ class _HomeScreenState extends State<HomeScreen> {
         },
       ),
       appBar: AppBar(
+        centerTitle: !_sel.startsWith('group:') && _sel != 'office',
+        toolbarHeight:
+            (!_sel.startsWith('group:') && _sel != 'office') ? 76 : null,
         titleSpacing: 0,
         leading: Builder(
           builder: (ctx) => IconButton(
@@ -94,20 +97,39 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: () => Scaffold.of(ctx).openDrawer(),
           ),
         ),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(_title, style: const TextStyle(fontSize: 17)),
-            if (_subtitle != null)
-              Text(
-                _subtitle!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+        title: (!_sel.startsWith('group:') && _sel != 'office' &&
+                c.getEntity(_sel) != null)
+            // 单聊 Muse 形式：头像 + 名字放顶栏中间
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  MemberAvatar(
+                      member: c.getEntity(_sel)!,
+                      status: c.getEntityStatus(_sel),
+                      size: 40),
+                  const SizedBox(height: 3),
+                  Text(_title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w600)),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_title, style: const TextStyle(fontSize: 17)),
+                  if (_subtitle != null)
+                    Text(
+                      _subtitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 11.5, color: scheme.onSurfaceVariant),
+                    ),
+                ],
               ),
-          ],
-        ),
         actions: [
           IconButton(
             onPressed: _openSettings,
@@ -241,6 +263,12 @@ class _Sidebar extends StatelessWidget {
                             : (st.label.isEmpty ? m.model : '${m.model} · ${st.label}'),
                         selected: selection == m.id,
                         onTap: () => onSelect(m.id),
+                        trailing: IconButton(
+                          tooltip: '单聊操作',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.more_horiz_rounded, size: 19),
+                          onPressed: () => _showDmActions(context, c, m),
+                        ),
                       ),
                     );
                   }),
@@ -462,15 +490,84 @@ void _showGroupEditor(BuildContext context, AppController c,
   );
 }
 
-Future<void> _confirmDeleteGroup(
+Future<void> _confirmClearGroupChat(
     BuildContext context, AppController c, GroupChat g) async {
+  if (g.msgs.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('这个群聊还没有聊天记录')));
+    return;
+  }
   final ok = await showIosConfirm(context,
-      title: '删除群聊「${g.name}」',
-      content: '该群聊的记录将一并删除。确定继续？',
-      confirmLabel: '删除');
-  if (ok == true) c.deleteGroup(g.id);
+      title: '删除「${g.name}」的聊天记录',
+      content: '将删除该群聊全部 ${g.msgs.length} 条记录，群本身保留。此操作不可恢复。确定继续？',
+      confirmLabel: '删除记录');
+  if (ok == true && context.mounted) {
+    c.clearGroupChat(g.id);
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已删除该群聊的聊天记录')));
+  }
 }
 
+Future<void> _confirmDissolveGroup(
+    BuildContext context, AppController c, GroupChat g) async {
+  final last = c.groups.length <= 1;
+  final ok = await showIosConfirm(context,
+      title: '解散群聊「${g.name}」',
+      content: last
+          ? '这是最后一个群聊。解散后该群与全部记录将被删除，并自动新建一个空的默认群聊。此操作不可恢复。确定继续？'
+          : '解散后该群与全部聊天记录将被删除。此操作不可恢复。确定继续？',
+      confirmLabel: '解散群聊');
+  if (ok == true && context.mounted) {
+    c.deleteGroup(g.id);
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(last ? '已解散，并新建空的默认群聊' : '已解散群聊「${g.name}」')));
+  }
+}
+
+Future<void> _confirmClearDmChat(
+    BuildContext context, AppController c, MemberConfig m) async {
+  final list = c.getDmList(m.id);
+  if (list.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('与该成员还没有单聊记录')));
+    return;
+  }
+  final ok = await showIosConfirm(context,
+      title: '删除与「${m.name}」的聊天记录',
+      content: '将删除全部 ${list.length} 条单聊记录，成员本身保留。此操作不可恢复。确定继续？',
+      confirmLabel: '删除记录');
+  if (ok == true && context.mounted) {
+    c.clearDmChat(m.id);
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已删除该单聊的聊天记录')));
+  }
+}
+
+/// 单聊操作：删除聊天记录（二次确认）。
+void _showDmActions(BuildContext context, AppController c, MemberConfig m) {
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.delete_sweep_outlined,
+                color: Color(0xFFFF3B30)),
+            title: const Text('删除聊天记录',
+                style: TextStyle(color: Color(0xFFFF3B30))),
+            subtitle: const Text('只删记录，成员保留'),
+            onTap: () {
+              Navigator.pop(ctx);
+              _confirmClearDmChat(context, c, m);
+            },
+          ),
+        ]),
+      ),
+    ),
+  );
+}
 
 /// 群聊操作：iOS 动作面板（替代 Material PopupMenu）。
 void _showGroupActions(BuildContext context, AppController c, GroupChat g) {
@@ -489,15 +586,28 @@ void _showGroupActions(BuildContext context, AppController c, GroupChat g) {
               _showGroupEditor(context, c, existing: g);
             },
           ),
-          if (c.groups.length > 1)
-            ListTile(
-              leading: const Icon(Icons.delete_outline_rounded, color: Color(0xFFFF3B30)),
-              title: const Text('删除群聊', style: TextStyle(color: Color(0xFFFF3B30))),
-              onTap: () {
-                Navigator.pop(ctx);
-                _confirmDeleteGroup(context, c, g);
-              },
-            ),
+          ListTile(
+            leading: const Icon(Icons.delete_sweep_outlined,
+                color: Color(0xFFFF3B30)),
+            title: const Text('删除聊天记录',
+                style: TextStyle(color: Color(0xFFFF3B30))),
+            subtitle: const Text('只删记录，群保留'),
+            onTap: () {
+              Navigator.pop(ctx);
+              _confirmClearGroupChat(context, c, g);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.group_off_outlined,
+                color: Color(0xFFFF3B30)),
+            title: const Text('解散群聊',
+                style: TextStyle(color: Color(0xFFFF3B30))),
+            subtitle: const Text('群与记录一并删除'),
+            onTap: () {
+              Navigator.pop(ctx);
+              _confirmDissolveGroup(context, c, g);
+            },
+          ),
         ]),
       ),
     ),
