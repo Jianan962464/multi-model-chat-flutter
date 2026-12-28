@@ -677,53 +677,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 2, 16, 36),
                 sliver: SliverList.list(children: [
-                  sectionTitle('数据'),
-                  groupCard([
-                    navRow(
-                      leading: iconTile(Icons.save_alt_rounded, const Color(0xFF34C759)),
-                      title: '导出全部数据（备份）',
-                      subtitle: '供应商 · Key · 成员 · 聊天 · 派活',
-                      trailing: Icon(Icons.chevron_right_rounded,
-                          size: 20, color: scheme.outline),
-                      onTap: _exportBackup,
-                    ),
-                    hairline(),
-                    navRow(
-                      leading: iconTile(Icons.upload_file_rounded, const Color(0xFFFF9500)),
-                      title: '导入备份恢复',
-                      subtitle: '选 hanlin-backup 文件 · 覆盖当前数据',
-                      trailing: Icon(Icons.chevron_right_rounded,
-                          size: 20, color: scheme.outline),
-                      onTap: _importBackup,
-                    ),
-                    hairline(),
-                    navRow(
-                      leading: iconTile(Icons.ios_share_rounded, const Color(0xFF007AFF)),
-                      title: '导出聊天记录',
-                      subtitle: '全部群聊与单聊 · Markdown',
-                      trailing: Icon(Icons.chevron_right_rounded,
-                          size: 20, color: scheme.outline),
-                      onTap: () async {
-                        final ok = await c.exportAllChats();
-                        if (!ok && context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('导出失败，请重试')));
-                        }
-                      },
-                    ),
-                    hairline(),
-                    navRow(
-                      leading: iconTile(Icons.delete_sweep_outlined, const Color(0xFFFF3B30)),
-                      title: '清空记录',
-                      subtitle: '保留 Key、成员与派活存档',
-                      titleColor: const Color(0xFFFF3B30),
-                      trailing: Icon(Icons.chevron_right_rounded,
-                          size: 20, color: scheme.outline),
-                      onTap: _confirmClearAll,
-                    ),
-                  ]),
                   sectionTitle('外观'),
-                  // 分段控件本身即一层灰轨道+白滑块，不再套白卡（去套娃）。
+                  // Muse 风格：白底大胶囊 + 灰滑块，一层不套娃。
                   IosSegmented<ThemeMode>(
                         value: c.themeMode,
                         options: const [
@@ -850,6 +805,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           fontSize: 12, height: 1.5, color: scheme.onSurfaceVariant),
                     ),
                   ),
+                  sectionTitle('数据'),
+                  groupCard([
+                    navRow(
+                      leading: iconTile(Icons.save_alt_rounded, const Color(0xFF34C759)),
+                      title: '导出全部数据（备份）',
+                      subtitle: '供应商 · Key · 成员 · 聊天 · 派活',
+                      trailing: Icon(Icons.chevron_right_rounded,
+                          size: 20, color: scheme.outline),
+                      onTap: _exportBackup,
+                    ),
+                    hairline(),
+                    navRow(
+                      leading: iconTile(Icons.upload_file_rounded, const Color(0xFFFF9500)),
+                      title: '导入备份恢复',
+                      subtitle: '选 hanlin-backup 文件 · 覆盖当前数据',
+                      trailing: Icon(Icons.chevron_right_rounded,
+                          size: 20, color: scheme.outline),
+                      onTap: _importBackup,
+                    ),
+                    hairline(),
+                    navRow(
+                      leading: iconTile(Icons.ios_share_rounded, const Color(0xFF007AFF)),
+                      title: '导出聊天记录',
+                      subtitle: '全部群聊与单聊 · Markdown',
+                      trailing: Icon(Icons.chevron_right_rounded,
+                          size: 20, color: scheme.outline),
+                      onTap: () async {
+                        final ok = await c.exportAllChats();
+                        if (!ok && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('导出失败，请重试')));
+                        }
+                      },
+                    ),
+                    hairline(),
+                    navRow(
+                      leading: iconTile(Icons.delete_sweep_outlined, const Color(0xFFFF3B30)),
+                      title: '清空记录',
+                      subtitle: '保留 Key、成员与派活存档',
+                      titleColor: const Color(0xFFFF3B30),
+                      trailing: Icon(Icons.chevron_right_rounded,
+                          size: 20, color: scheme.outline),
+                      onTap: _confirmClearAll,
+                    ),
+                  ]),
                   sectionTitle('说明'),
                   groupCard([
                     Padding(
@@ -884,7 +884,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ]),
                   const SizedBox(height: 22),
                   Center(
-                    child: Text('翰林院 · v1.9.4',
+                    child: Text('翰林院 · v1.9.5',
                         style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,

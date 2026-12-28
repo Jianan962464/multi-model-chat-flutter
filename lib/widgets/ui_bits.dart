@@ -112,12 +112,12 @@ class IosSegmented<T> extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final index = options.indexWhere((o) => o.$1 == value).clamp(0, options.length - 1);
     return Container(
-      height: 40,
-      padding: const EdgeInsets.all(3),
+      height: 56,
+      padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(
-        color: dark ? const Color(0xFF2C2C2E) : const Color(0xFFE9E9EB),
-        // 控件档圆角 14，与设置页输入框/按钮一致（外卡 24、内面板 18、控件 14、小图标 10）。
-        borderRadius: BorderRadius.circular(14),
+        // Muse 风格：白底大胶囊轨道，选中灰滑块。
+        color: dark ? const Color(0xFF1C1C1E) : Colors.white,
+        borderRadius: BorderRadius.circular(999),
       ),
       child: LayoutBuilder(builder: (context, cons) {
         final w = cons.maxWidth / options.length;
@@ -128,9 +128,8 @@ class IosSegmented<T> extends StatelessWidget {
             left: index * w, top: 0, bottom: 0, width: w,
             child: Container(
               decoration: BoxDecoration(
-                color: dark ? const Color(0xFF636366) : Colors.white,
-                borderRadius: BorderRadius.circular(11),
-                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: dark ? 0.35 : 0.12), blurRadius: 6, offset: const Offset(0, 2))],
+                color: dark ? const Color(0xFF3A3A3C) : const Color(0xFFE9E9EB),
+                borderRadius: BorderRadius.circular(999),
               ),
             ),
           ),
