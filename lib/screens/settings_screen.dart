@@ -541,6 +541,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
+    // 设置页圆角四档：分组外卡 24 / 内面板 18 / 控件 14 / 小图标块 10。
     Widget groupCard(List<Widget> children) => Container(
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF1E1F20) : Colors.white,
@@ -567,7 +568,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     Widget iconTile(IconData icon, Color color) => Container(
           width: 32, height: 32,
           decoration: BoxDecoration(
-              color: color, borderRadius: BorderRadius.circular(9)),
+              color: color, borderRadius: BorderRadius.circular(10)),
           child: Icon(icon, size: 18, color: Colors.white),
         );
     Widget navRow({
@@ -659,15 +660,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ]),
                   sectionTitle('外观'),
-                  IosSegmented<ThemeMode>(
-                    value: c.themeMode,
-                    options: const [
-                      (ThemeMode.system, Icons.brightness_auto_outlined, '跟随系统'),
-                      (ThemeMode.light, Icons.light_mode_outlined, '浅色'),
-                      (ThemeMode.dark, Icons.dark_mode_outlined, '深色'),
-                    ],
-                    onChanged: c.setThemeMode,
-                  ),
+                  // 与成员卡等全页分组卡同为 24 圆角白卡；内层分段轨道 14，
+                  // 12 内边距使内外圆角同心（24-12=12≈轨道视觉半径）。
+                  groupCard([
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: IosSegmented<ThemeMode>(
+                        value: c.themeMode,
+                        options: const [
+                          (ThemeMode.system, Icons.brightness_auto_outlined, '跟随系统'),
+                          (ThemeMode.light, Icons.light_mode_outlined, '浅色'),
+                          (ThemeMode.dark, Icons.dark_mode_outlined, '深色'),
+                        ],
+                        onChanged: c.setThemeMode,
+                      ),
+                    ),
+                  ]),
                   sectionTitle('成员管理'),
                   groupCard([
                     _MemberRow(
@@ -819,7 +827,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ]),
                   const SizedBox(height: 22),
                   Center(
-                    child: Text('翰林院 · v1.8.7',
+                    child: Text('翰林院 · v1.9.3',
                         style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,

@@ -116,7 +116,8 @@ class IosSegmented<T> extends StatelessWidget {
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: dark ? const Color(0xFF2C2C2E) : const Color(0xFFE9E9EB),
-        borderRadius: BorderRadius.circular(12),
+        // 控件档圆角 14，与设置页输入框/按钮一致（外卡 24、内面板 18、控件 14、小图标 10）。
+        borderRadius: BorderRadius.circular(14),
       ),
       child: LayoutBuilder(builder: (context, cons) {
         final w = cons.maxWidth / options.length;
@@ -128,7 +129,7 @@ class IosSegmented<T> extends StatelessWidget {
             child: Container(
               decoration: BoxDecoration(
                 color: dark ? const Color(0xFF636366) : Colors.white,
-                borderRadius: BorderRadius.circular(9),
+                borderRadius: BorderRadius.circular(11),
                 boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: dark ? 0.35 : 0.12), blurRadius: 6, offset: const Offset(0, 2))],
               ),
             ),
