@@ -884,7 +884,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ]),
                   const SizedBox(height: 22),
                   Center(
-                    child: Text('翰林院 · v1.9.7',
+                    child: Text('翰林院 · v1.9.8',
                         style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,

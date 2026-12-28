@@ -77,8 +77,10 @@ ThemeData buildAppTheme(Brightness brightness) {
             isDark ? Brightness.light : Brightness.dark,
         systemNavigationBarContrastEnforced: false,
       ),
-      backgroundColor: Colors.transparent,
+      // Muse 式顶栏：与页面背景同色、无分割线无阴影
+      backgroundColor: isDark ? const Color(0xFF111113) : const Color(0xFFF7F7F5),
       surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,

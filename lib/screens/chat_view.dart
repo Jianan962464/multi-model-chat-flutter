@@ -102,17 +102,8 @@ class _GroupChatViewState extends State<GroupChatView> {
     final slice = all.sublist(start);
     final mentionList = [c.host, ...c.groupMembers()];
 
-    final dark = theme.brightness == Brightness.dark;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: dark
-              ? const [Color(0xFF111113), Color(0xFF17171A)]
-              : const [Color(0xFFFAFAF8), Color(0xFFF3F4F2)],
-        ),
-      ),
+    return ColoredBox(
+      color: theme.scaffoldBackgroundColor,
       child: Column(
       children: [
         Expanded(
